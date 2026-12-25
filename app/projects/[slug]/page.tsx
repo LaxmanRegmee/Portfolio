@@ -276,7 +276,7 @@ export default function ProjectDetailPage() {
             </div>
 
             {/* Project Thumbnail/Video */}
-            <div className="relative w-full aspect-[3:2] rounded-xl overflow-hidden bg-bg-tertiary mb-12 lg:mb-16">
+            <div className="relative w-full aspect-[3/2] rounded-xl overflow-hidden bg-bg-tertiary mb-12 lg:mb-16">
               {/* Placeholder for video/thumbnail */}
               <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-bg-tertiary to-bg-secondary">
                 <div className="text-center text-secondary">
