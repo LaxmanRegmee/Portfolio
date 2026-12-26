@@ -2,13 +2,28 @@
 
 import { useState, useRef, useEffect } from "react";
 import { useChat } from "@ai-sdk/react";
-import { X, Send, Loader2, MessageSquare, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ChatWidgetProps {
   isOpen: boolean;
   onClose: () => void;
 }
+
+type SourcePart = {
+  type: "source-url" | "source-document";
+  url?: string;
+  title?: string;
+};
+
+/* Figma 17:1628 — RacheLLM chat widget (383×800), adapted to LxmnLLM branding.
+   Empty state, header, and input box replicate the Figma node exactly;
+   message bubbles reuse the same palette/fonts (Figma only specifies the
+   empty state). Icons are the exact SVGs exported from the Figma node. */
+const SUGGESTIONS = [
+  "What are your interests outside of work?",
+  "How can I contact you?",
+  "What do you do for fun?",
+];
 
 export function ChatWidget({ isOpen, onClose }: ChatWidgetProps) {
   const [input, setInput] = useState("");
@@ -21,43 +36,75 @@ export function ChatWidget({ isOpen, onClose }: ChatWidgetProps) {
     },
   });
 
+  const isStreaming = status === "streaming" || status === "submitted";
+  const hasMessages = messages.length > 0;
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, isStreaming]);
 
   useEffect(() => {
     if (isOpen) {
       textareaRef.current?.focus();
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
     }
+    return () => {
+      document.body.style.overflow = "";
+    };
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+
+  const autoResize = () => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  };
+
+  const submitText = (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed || isStreaming) return;
+    sendMessage({ text: trimmed });
+    setInput("");
+    requestAnimationFrame(autoResize);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || status === "streaming") return;
-    sendMessage({ text: input });
+    submitText(input);
+  };
+
+  const handleReset = () => {
+    stop();
+    setMessages([]);
     setInput("");
+    textareaRef.current?.focus();
   };
 
-  const getMessageContent = (message: any) => {
-    if (typeof message.content === "string") {
-      return message.content;
-    }
-    if (Array.isArray(message.content)) {
-      return message.content.map((part: any) => part.text || "").join("");
-    }
-    return "";
+  const getMessageText = (message: (typeof messages)[number]) => {
+    if (!message.parts) return "";
+    return message.parts
+      .filter((part) => part.type === "text")
+      .map((part) => (part as { text: string }).text)
+      .join("");
   };
 
-  const getMessageData = (message: any) => {
-    if (message.data) return message.data;
-    if (Array.isArray(message.content)) {
-      const dataPart = message.content.find(
-        (part: any) => part.type === "data",
-      );
-      return dataPart?.data;
-    }
-    return undefined;
-  };
+  const getMessageSources = (
+    message: (typeof messages)[number],
+  ): SourcePart[] =>
+    ((message.parts ?? []).filter(
+      (part) => part.type === "source-url" || part.type === "source-document",
+    ) as unknown) as SourcePart[];
 
   if (!isOpen) return null;
 
@@ -66,217 +113,253 @@ export function ChatWidget({ isOpen, onClose }: ChatWidgetProps) {
       className="fixed inset-0 z-50"
       role="dialog"
       aria-modal="true"
-      aria-label="AI Assistant Chat"
+      aria-label="LxmnLLM chat"
     >
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity"
+        className="absolute inset-0 bg-black/40"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      {/* Chat Panel - matches Figma RacheLLM modal */}
-      <div className="absolute right-0 top-0 h-full w-full max-w-md sm:max-w-lg lg:max-w-xl bg-white border-l border-neutral-200 flex flex-col animate-slide-in-right shadow-xl">
-        {/* Header - matches Figma: 383×64, "RacheLLM" + Settings + Reset + Close */}
-        <div className="flex items-center justify-between h-16 px-4 border-b border-neutral-200 bg-white">
-          <div className="flex items-center gap-3">
-            <h3 className="text-h4 font-semibold text-black">RacheLLM</h3>
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              className="p-2 rounded-full text-neutral-500 hover:text-black hover:bg-neutral-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
-              aria-label="Settings"
-            >
-              <Sparkles className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <button
-              className="p-2 rounded-full text-neutral-500 hover:text-black hover:bg-neutral-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
-              aria-label="Reset conversation"
-            >
-              <Loader2 className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <button
-              onClick={onClose}
-              className="p-2 rounded-full text-neutral-500 hover:text-black hover:bg-neutral-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
-              aria-label="Close chat"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        {/* Messages */}
-        <div
-          className="flex-1 overflow-y-auto p-4 space-y-6"
-          aria-live="polite"
-        >
-          {messages.length === 0 && (
-            <div className="text-center py-12">
-              <MessageSquare
-                className="h-12 w-12 text-neutral-300 mx-auto mb-4"
-                aria-hidden="true"
-              />
-              <p className="text-neutral-500 text-sm mb-2">
-                Hi! I&apos;m Rachel&apos;s AI assistant.
-              </p>
-              <p className="text-neutral-400 text-xs">
-                Ask me about my projects, experience, design process, or
-                anything else!
+      {/* Panel — Figma 17:1628: 383×800, bg #f1f1f1 */}
+      <div className="animate-slide-in-right absolute top-0 right-0 flex h-dvh w-full flex-col bg-[#f1f1f1] sm:h-[min(800px,100dvh)] sm:w-[383px]">
+        {/* Header — Figma 17:1629: h-64, p-16, divider #32404f1a at 63px */}
+        <div className="relative flex w-full shrink-0 items-start justify-between p-[16px]">
+          <div className="flex h-[32px] shrink-0 items-center gap-[8px] p-[4px]">
+            <div className="flex flex-col items-start">
+              <p className="m-0 font-mono text-[15px] leading-[23.333px] font-normal whitespace-nowrap text-[#32404f] uppercase">
+                LxmnLLM
               </p>
             </div>
-          )}
-
-          {messages.map((message, index) => (
-            <div
-              key={index}
-              className={cn(
-                "flex gap-3",
-                message.role === "user" ? "flex-row-reverse" : "",
-              )}
-            >
-              {message.role === "assistant" && (
-                <div className="shrink-0 h-8 w-8 rounded-xl bg-black/5 flex items-center justify-center">
-                  <Sparkles
-                    className="h-4 w-4 text-black"
-                    aria-hidden="true"
-                  />
-                </div>
-              )}
-              {message.role === "user" && (
-                <div className="shrink-0 h-8 w-8 rounded-xl bg-black flex items-center justify-center">
-                  <span className="text-xs font-medium text-white">
-                    RC
-                  </span>
-                </div>
-              )}
-
-              <div
-                className={cn(
-                  "max-w-[75%] rounded-2xl px-4 py-3",
-                  message.role === "user"
-                    ? "bg-black text-white rounded-br-md"
-                    : "bg-neutral-100 text-black border border-neutral-200 rounded-bl-md",
-                )}
+            <div className="relative h-[28.5px] w-[16px] shrink-0">
+              <button
+                type="button"
+                onClick={() => textareaRef.current?.focus()}
+                className="absolute top-0 left-0 h-[22px] w-[16px] rounded-full focus-visible:ring-2 focus-visible:ring-[#e62e53] focus-visible:outline-none"
+                aria-label="About LxmnLLM"
+                title="About LxmnLLM"
               >
-                <p className="text-sm leading-relaxed whitespace-pre-wrap">
-                  {getMessageContent(message)}
-                </p>
-
-                {message.role === "assistant" &&
-                  getMessageData(message)?.sources && (
-                    <details className="mt-3">
-                      <summary className="text-xs text-neutral-500 hover:text-black cursor-pointer flex items-center gap-1">
-                        <Sparkles className="h-3 w-3" aria-hidden="true" />
-                        Sources ({getMessageData(message).sources.length})
-                      </summary>
-                      <ul className="mt-2 space-y-1 text-xs text-neutral-500">
-                        {getMessageData(message).sources.map(
-                          (
-                            source: {
-                              title: string;
-                              url?: string;
-                              snippet: string;
-                            },
-                            i: number,
-                          ) => (
-                            <li
-                              key={i}
-                              className="bg-neutral-50 rounded-lg p-2"
-                            >
-                              <p className="font-medium text-black">
-                                {source.title}
-                              </p>
-                              <p className="line-clamp-2">{source.snippet}</p>
-                              {source.url && (
-                                <a
-                                  href={source.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-black hover:underline mt-1 inline-block"
-                                >
-                                  Read more →
-                                </a>
-                              )}
-                            </li>
-                          ),
-                        )}
-                      </ul>
-                    </details>
-                  )}
-              </div>
+                <span className="absolute top-[6px] left-0 block size-[16px]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    alt=""
+                    src="/icons/chat/info.svg"
+                    className="block size-full"
+                  />
+                </span>
+              </button>
             </div>
-          ))}
+          </div>
 
-          {status === "streaming" && (
-            <div className="flex gap-3">
-              <div className="shrink-0 h-8 w-8 rounded-xl bg-black/5 flex items-center justify-center">
-                <Sparkles
-                  className="h-4 w-4 text-black animate-pulse"
-                  aria-hidden="true"
+          <div className="flex shrink-0 items-center gap-[8px] self-stretch">
+            <button
+              type="button"
+              onClick={handleReset}
+              className="flex size-[28px] shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-[#e62e53] focus-visible:outline-none"
+              aria-label="Reset chat"
+              title="Reset chat"
+            >
+              <span className="block size-[15px] shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  alt=""
+                  src="/icons/chat/reset.svg"
+                  className="block size-full"
                 />
-              </div>
-              <div className="bg-neutral-100 rounded-2xl rounded-bl-md border border-neutral-200 px-4 py-3 max-w-[75%]">
-                <div className="flex items-center gap-1.5 text-neutral-500">
-                  <span
-                    className="h-1.5 w-1.5 rounded-full bg-black animate-bounce"
-                    style={{ animationDelay: "0ms" }}
-                  />
-                  <span
-                    className="h-1.5 w-1.5 rounded-full bg-black animate-bounce"
-                    style={{ animationDelay: "150ms" }}
-                  />
-                  <span
-                    className="h-1.5 w-1.5 rounded-full bg-black animate-bounce"
-                    style={{ animationDelay: "300ms" }}
-                  />
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex size-[28px] shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-[#e62e53] focus-visible:outline-none"
+              aria-label="Close chat"
+              title="Close chat"
+            >
+              <span className="block size-[15px] shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  alt=""
+                  src="/icons/chat/close.svg"
+                  className="block size-full"
+                />
+              </span>
+            </button>
+          </div>
+
+          <div
+            className="absolute top-[63px] left-0 h-px w-full bg-[#32404f1a]"
+            aria-hidden="true"
+          />
+        </div>
+
+        {/* Body — Figma 17:1650: p-16, content bottom-anchored */}
+        <div className="relative flex w-full flex-1 flex-col gap-[16px] overflow-clip p-[16px]">
+          {hasMessages ? (
+            <div
+              className="flex min-h-0 flex-1 flex-col gap-[16px] overflow-y-auto [scrollbar-width:thin]"
+              aria-live="polite"
+            >
+              {messages.map((message, index) => {
+                const text = getMessageText(message);
+                const sources = getMessageSources(message);
+                const isLast = index === messages.length - 1;
+
+                if (message.role === "user") {
+                  return (
+                    <div key={message.id} className="flex justify-end">
+                      <div className="max-w-[85%] rounded-[6px] border border-[#32404f1a] bg-[#fafcfd] px-[12px] py-[10px]">
+                        <p className="m-0 font-sans text-[14px] leading-[20px] whitespace-pre-wrap text-[#32404f]">
+                          {text}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={message.id}>
+                    <div className="font-sans text-[15px] leading-[22.5px] whitespace-pre-wrap text-[#32404f]">
+                      {text}
+                      {isStreaming && isLast && (
+                        <span className="streaming-cursor" aria-hidden="true" />
+                      )}
+                    </div>
+                    {sources.length > 0 && (
+                      <ul className="mt-3 space-y-2">
+                        {sources.map((source, i) => (
+                          <li
+                            key={i}
+                            className="border border-[#32404f1a] bg-[#fafcfd] px-3 py-2"
+                          >
+                            <p className="m-0 font-mono text-[13px] leading-[19.5px] text-[#32404f]">
+                              {source.title ?? source.url}
+                            </p>
+                            {source.url && (
+                              <a
+                                href={source.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-1 inline-block font-mono text-[13px] leading-[19.5px] text-[#32404fcc] underline-offset-4 hover:text-[#e62e53] hover:underline"
+                              >
+                                Read more →
+                              </a>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
+
+              {status === "submitted" && (
+                <div
+                  className="flex items-center gap-1.5"
+                  aria-label="LxmnLLM is typing"
+                >
+                  {[0, 150, 300].map((delay) => (
+                    <span
+                      key={delay}
+                      className="size-1.5 animate-bounce rounded-full bg-[#32404f]"
+                      style={{ animationDelay: `${delay}ms` }}
+                    />
+                  ))}
                 </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
+          ) : (
+            <div className="flex w-full flex-1 flex-col items-start justify-end">
+              {/* Heading — Figma 17:1652 */}
+              <div className="flex h-[49px] w-full shrink-0 flex-col items-start pb-[16px]">
+                <p className="font-heading m-0 text-[21.2px] leading-[32.978px] tracking-[-0.424px] whitespace-nowrap text-[#32404f]">
+                  Hey, ask away.
+                </p>
+              </div>
+
+              {/* Suggestions — Figma 17:1656: 3× 36px rows, gap 2px */}
+              <div className="flex w-full shrink-0 flex-col gap-[2px] sm:w-[351px]">
+                {SUGGESTIONS.map((suggestion) => (
+                  <div key={suggestion} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => submitText(suggestion)}
+                      className="-ml-[8px] flex h-[36px] w-[calc(100%+16px)] items-start gap-[4px] rounded-[6px] p-[8px] text-left transition-colors hover:bg-[#32404f0d] focus-visible:ring-2 focus-visible:ring-[#e62e53] focus-visible:outline-none sm:w-[367px]"
+                    >
+                      <span className="block shrink-0 pt-[0.25px]">
+                        <span className="block size-[15px]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            alt=""
+                            src="/icons/chat/corner-down-left.svg"
+                            className="block size-full"
+                          />
+                        </span>
+                      </span>
+                      <span className="m-0 font-sans text-[14px] leading-[20px] whitespace-nowrap text-[#32404fcc]">
+                        {suggestion}
+                      </span>
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
           )}
-
-          <div ref={messagesEndRef} />
         </div>
 
-        {/* Input */}
+        {/* Input — Figma 17:1680: px-16 pb-16, box #fafcfd / border #32404f1a */}
         <form
           onSubmit={handleSubmit}
-          className="p-4 border-t border-neutral-200 bg-white"
+          className="flex w-full shrink-0 flex-col items-start px-[16px] pb-[16px]"
         >
-          <div className="flex items-end gap-2">
-            <textarea
-              ref={textareaRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask me anything..."
-              className="flex-1 min-h-11 max-h-32 rounded-xl bg-neutral-50 border border-neutral-200 px-4 py-3 text-sm text-black placeholder-neutral-400 focus:outline-none focus:border-black focus:ring-1 focus:ring-black resize-none transition-colors"
-              rows={1}
-              disabled={status === "streaming"}
-              aria-label="Chat input"
-            />
-            <button
-              type="submit"
-              disabled={!input.trim() || status === "streaming"}
-              className={cn(
-                "shrink-0 h-10 w-10 rounded-xl flex items-center justify-center transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2",
-                input.trim() && status !== "streaming"
-                  ? "bg-black text-white hover:bg-neutral-800"
-                  : "bg-neutral-200 text-neutral-400 cursor-not-allowed",
-              )}
-              aria-label={
-                status === "streaming" ? "Sending..." : "Send message"
-              }
-            >
-              {status === "streaming" ? (
-                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Send className="h-5 w-5" aria-hidden="true" />
-              )}
-            </button>
+          <div className="flex w-full shrink-0 flex-col items-start border border-solid border-[#32404f1a] bg-[#fafcfd] p-[8px]">
+            <div className="flex w-full shrink-0 items-end gap-[8px]">
+              <div className="flex max-h-[120px] min-h-[24px] min-w-px flex-1 flex-col items-start overflow-clip px-[8px] py-[4px]">
+                <textarea
+                  ref={textareaRef}
+                  value={input}
+                  onChange={(e) => {
+                    setInput(e.target.value);
+                    autoResize();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                  placeholder="Ask about Laxman..."
+                  className="m-0 max-h-[104px] w-full resize-none border-0 bg-transparent p-0 font-sans text-[16px] leading-[24px] text-[#32404f] [box-shadow:none] outline-none placeholder:text-[#32404f80]"
+                  rows={1}
+                  disabled={status === "submitted"}
+                  aria-label="Chat input"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={!input.trim() || isStreaming}
+                className={cn(
+                  "flex size-[32px] shrink-0 items-center justify-center rounded-full bg-transparent transition-opacity focus-visible:ring-2 focus-visible:ring-[#e62e53] focus-visible:outline-none",
+                  input.trim() && !isStreaming ? "opacity-100" : "opacity-50",
+                )}
+                aria-label={
+                  isStreaming ? "Sending..." : "Send message"
+                }
+                title="Send message"
+              >
+                <span className="block size-[16px] shrink-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    alt=""
+                    src="/icons/chat/arrow-up.svg"
+                    className="block size-full"
+                  />
+                </span>
+              </button>
+            </div>
           </div>
-          <p className="text-xs text-neutral-400 text-center mt-2">
-            Powered by AI • Your conversations are private
-          </p>
         </form>
       </div>
     </div>

@@ -7,3 +7,20 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+# Response format — ASD STE 100 (Simplified Technical English)
+
+Write all answers in ASD STE 100 style:
+
+- Use short sentences. Maximum 20 words in an instruction. Maximum 25 words in a description.
+- Write one idea in each sentence.
+- Use the active voice. Use the present tense.
+- Use simple, approved words. Use one word with one meaning only.
+- Do not use contractions, slang, puns, or abbreviations that the reader may not know.
+- Use articles (a, an, the) before nouns where necessary.
+- Use the imperative form for steps: "Open the file. Select the text."
+- Use a maximum of three nouns in sequence.
+- Keep paragraphs short. Use a list for two or more items.
+- Name the file path in each change description.
+
+Exception: code, file paths, command names, and exact error messages keep their original form.
