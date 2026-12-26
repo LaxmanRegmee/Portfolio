@@ -1,8 +1,5 @@
 "use client";
 
-import { useQuery } from "convex/react";
-import { api } from "@/convex/_generated/api";
-import { convex } from "@/lib/convex";
 import { ProjectCard } from "./ProjectCard";
 
 // Static projects from Figma design - Exact match
@@ -181,19 +178,6 @@ function ProjectsGrid({ displayProjects }: { displayProjects: CardProject[] }) {
   );
 }
 
-function ProjectsSectionWithConvex() {
-  const projects = useQuery(api.projects.queries.getProjects);
-
-  // Use Figma projects as fallback when Convex data is loading or empty
-  const displayProjects =
-    projects && projects.length > 0 ? projects : figmaProjects;
-
-  return <ProjectsGrid displayProjects={displayProjects} />;
-}
-
 export function ProjectsSection() {
-  // Without a Convex deployment (e.g. static export), render the fallback
-  // projects directly instead of crashing on a missing Convex client.
-  if (!convex) return <ProjectsGrid displayProjects={figmaProjects} />;
-  return <ProjectsSectionWithConvex />;
+  return <ProjectsGrid displayProjects={figmaProjects} />;
 }

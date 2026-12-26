@@ -122,8 +122,8 @@ export function ChatWidget({ isOpen, onClose }: ChatWidgetProps) {
         aria-hidden="true"
       />
 
-      {/* Panel — Figma 17:1628: 383×800, bg #f1f1f1 */}
-      <div className="animate-slide-in-right absolute top-0 right-0 flex h-dvh w-full flex-col bg-[#f1f1f1] sm:h-[min(800px,100dvh)] sm:w-[383px]">
+      {/* Panel — Figma 17:1628 width 383px, bg #f1f1f1; height fills the viewport */}
+      <div className="animate-slide-in-right absolute top-0 right-0 flex h-dvh w-full flex-col bg-[#f1f1f1] sm:w-[383px]">
         {/* Header — Figma 17:1629: h-64, p-16, divider #32404f1a at 63px */}
         <div className="relative flex w-full shrink-0 items-start justify-between p-[16px]">
           <div className="flex h-[32px] shrink-0 items-center gap-[8px] p-[4px]">
@@ -194,7 +194,7 @@ export function ChatWidget({ isOpen, onClose }: ChatWidgetProps) {
         </div>
 
         {/* Body — Figma 17:1650: p-16, content bottom-anchored */}
-        <div className="relative flex w-full flex-1 flex-col gap-[16px] overflow-clip p-[16px]">
+        <div className="relative flex min-h-0 w-full flex-1 flex-col gap-[16px] overflow-clip p-[16px]">
           {hasMessages ? (
             <div
               className="flex min-h-0 flex-1 flex-col gap-[16px] overflow-y-auto [scrollbar-width:thin]"

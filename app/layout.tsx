@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Adamina, Geist, Geist_Mono, Tinos } from "next/font/google";
-import { Providers } from "./providers";
 import "./globals.css";
 
 // Tinos - serif font for headings (replaces Playfair Display)
@@ -53,9 +52,7 @@ export default function RootLayout({
       lang="en"
       className={`${adamina.variable} ${tinos.variable} ${geist.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
-        <Providers>{children}</Providers>
-      </body>
+      <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
 }
