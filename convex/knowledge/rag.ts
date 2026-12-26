@@ -92,19 +92,19 @@ export const searchKnowledge = internalAction({
         vector: embedding,
         limit: args.limit ?? 5,
         filter: args.category
-          ? (q: any) => q.eq("category", args.category as string)
+          ? (q) => q.eq("category", args.category as string)
           : undefined,
       },
     );
 
     // Fetch the full documents for the results
     const chunks = await Promise.all(
-      results.map((r: any) =>
+      results.map((r) =>
         ctx.runQuery(internal.knowledge.rag.getChunkById, { id: r._id }),
       ),
     );
 
-    return chunks.filter((c: any): c is NonNullable<typeof c> => c !== null);
+    return chunks.filter((c): c is NonNullable<typeof c> => c !== null);
   },
 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@/lib/utils";
+
 
 // Experience data from Figma
 const experience = [
@@ -19,7 +19,7 @@ const experience = [
   },
 ];
 
-export function Hero({ onChatClick }: { onChatClick: () => void }) {
+export function Hero() {
   return (
     <section id="hero" className="px-0 w-full" aria-labelledby="hero-heading">
       <div className="flex w-full flex-col laptop:flex-row gap-x-6 gap-y-6 pt-8 laptop:pt-[208px] pb-[32px]">

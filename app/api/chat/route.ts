@@ -3,7 +3,15 @@ import { openai } from "@ai-sdk/openai";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
 
-const convex = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
+/** Lazily create the client so module evaluation (and `next build` page-data
+ *  collection) doesn't throw when NEXT_PUBLIC_CONVEX_URL is unset/invalid. */
+function getConvexClient(): ConvexHttpClient | null {
+  const url = process.env.NEXT_PUBLIC_CONVEX_URL;
+  if (!url || !/^https:\/\/[a-z0-9][a-z0-9-]*\.convex\.cloud\/?$/i.test(url)) {
+    return null;
+  }
+  return new ConvexHttpClient(url);
+}
 
 const SYSTEM_PROMPT = `You are Rachel's AI assistant for her personal portfolio website. 
 You have access to Rachel's knowledge space which includes her projects, experience, design philosophy, and technical expertise.
@@ -26,24 +34,34 @@ export async function POST(req: Request) {
   try {
     const { messages } = await req.json();
 
-    // Get relevant knowledge from Convex
-    const lastMessage = messages[messages.length - 1]?.content || "";
+    // Get relevant knowledge from Convex (AI SDK messages carry text in `parts`)
+    const last = messages[messages.length - 1];
+    const lastMessage =
+      last?.parts
+        ?.filter((part: { type: string }) => part.type === "text")
+        .map((part: { text: string }) => part.text)
+        .join("") ||
+      last?.content ||
+      "";
 
     // Search knowledge base for relevant context
     let knowledgeContext = "";
-    try {
-      const results = await convex.action(api.knowledge.queries.searchKnowledge, {
-        query: lastMessage,
-        limit: 5,
-      });
+    const convex = getConvexClient();
+    if (convex && lastMessage) {
+      try {
+        const results = await convex.action(api.knowledge.queries.searchKnowledge, {
+          query: lastMessage,
+          limit: 5,
+        });
 
-      if (results && results.length > 0) {
-        knowledgeContext =
-          "\n\nRelevant knowledge:\n" +
-          results.map((chunk: any) => `- ${chunk.content}`).join("\n");
+        if (results && results.length > 0) {
+          knowledgeContext =
+            "\n\nRelevant knowledge:\n" +
+            results.map((chunk) => `- ${chunk.content}`).join("\n");
+        }
+      } catch (error) {
+        console.error("Knowledge search error:", error);
       }
-    } catch (error) {
-      console.error("Knowledge search error:", error);
     }
 
     const systemPromptWithContext = SYSTEM_PROMPT + knowledgeContext;

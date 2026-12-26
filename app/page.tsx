@@ -20,7 +20,7 @@ export default function Home() {
       <main className="flex-1">
       
         <div className="relative mx-auto px-6 py-6 w-full">
-          <Hero onChatClick={openChat} />
+          <Hero />
           <ProjectsSection />
         </div>
       </main>

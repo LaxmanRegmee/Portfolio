@@ -1,7 +1,5 @@
+import { Heart } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-const heartIcon =
-  "https://www.figma.com/api/mcp/asset/f16c9f69-c04a-48e6-859a-16af92e227d1/6506f.svg";
 
 const socialLinks = [
   {
@@ -30,10 +28,8 @@ export function Footer() {
           {/* Left: "Designed + Coded with" + Heart + "by Laxman" - Exact from Figma */}
           <div className="flex items-center gap-2 text-h4 font-normal text-secondary uppercase font-mono">
             <span>Designed + Coded with</span>
-            <img
-              src={heartIcon}
-              alt=""
-              className="h-[15px] w-[15px]"
+            <Heart
+              className="h-[15px] w-[15px] fill-[#e62e53] text-[#e62e53]"
               aria-hidden="true"
             />
             <span>by Laxman</span>

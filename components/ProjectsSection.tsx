@@ -2,6 +2,7 @@
 
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { convex } from "@/lib/convex";
 import { ProjectCard } from "./ProjectCard";
 
 // Static projects from Figma design - Exact match
@@ -12,7 +13,7 @@ const figmaProjects = [
     title: "The future of AI & hardware",
     slug: "openai-hardware",
     description: "OpenAI x Hardware concept project",
-    thumbnail: "https://assets10.lottiefiles.com/packages/lf20_jcikwtux.json", // Lottie animation URL
+    thumbnail: "/lotties/openai-hardware.json", // Self-hosted Lottie animation
     images: [],
     tags: ["AI", "Hardware", "Concept"],
     technologies: ["Figma", "Prototyping"],
@@ -30,7 +31,7 @@ const figmaProjects = [
     title: "Novel consumer AI experiences",
     slug: "amazon-alexa",
     description: "Amazon Alexa+ contract work",
-    thumbnail: "https://assets10.lottiefiles.com/packages/lf20_jtbfg2nb.json", // Lottie animation URL
+    thumbnail: "/lotties/amazon-alexa.json", // Self-hosted Lottie animation
     images: [],
     tags: ["AI", "Voice", "Consumer"],
     technologies: ["Figma", "Voice Design"],
@@ -48,7 +49,7 @@ const figmaProjects = [
     title: "Mobile-first for Figma",
     slug: "figma-mobile",
     description: "Figma mobile concept",
-    thumbnail: "https://assets10.lottiefiles.com/packages/lf20_uxqw5.json", // Lottie animation URL
+    thumbnail: "/lotties/figma-mobile.json", // Self-hosted Lottie animation
     images: [],
     tags: ["Mobile", "Design Tools", "Concept"],
     technologies: ["Figma", "React Native"],
@@ -66,7 +67,7 @@ const figmaProjects = [
     title: "Patent-pending AI",
     slug: "rbc-ai",
     description: "Royal Bank of Canada AI project",
-    thumbnail: "https://assets10.lottiefiles.com/packages/lf20_5njp3vgg.json", // Lottie animation URL
+    thumbnail: "/lotties/rbc-ai.json", // Self-hosted Lottie animation
     images: [],
     tags: ["AI", "FinTech", "Patent"],
     technologies: ["Python", "React"],
@@ -84,7 +85,7 @@ const figmaProjects = [
     title: "The world's first AI poker coach",
     slug: "pokergpt",
     description: "PokerGPT shipped product",
-    thumbnail: "https://assets10.lottiefiles.com/packages/lf20_3rwasyjy.json", // Lottie animation URL
+    thumbnail: "/lotties/pokergpt.json", // Self-hosted Lottie animation
     images: [],
     tags: ["AI", "Gaming", "Product"],
     technologies: ["React", "Node.js", "OpenAI"],
@@ -102,7 +103,7 @@ const figmaProjects = [
     title: "The future of software development",
     slug: "cognition-ai",
     description: "Cognition AI contract work",
-    thumbnail: "https://assets10.lottiefiles.com/packages/lf20_4kx2q32n.json", // Lottie animation URL
+    thumbnail: "/lotties/cognition-ai.json", // Self-hosted Lottie animation
     images: [],
     tags: ["AI", "Developer Tools", "Contract"],
     technologies: ["TypeScript", "React"],
@@ -120,7 +121,7 @@ const figmaProjects = [
     title: "Bringing autofill to macOS",
     slug: "1password-autofill",
     description: "1Password macOS autofill feature",
-    thumbnail: "https://assets10.lottiefiles.com/packages/lf20_5mhygk.json", // Lottie animation URL
+    thumbnail: "/lotties/1password-autofill.json", // Self-hosted Lottie animation
     images: [],
     tags: ["macOS", "Security", "Product"],
     technologies: ["Swift", "AppKit"],
@@ -138,7 +139,7 @@ const figmaProjects = [
     title: "Innovation management for Fortune 500s",
     slug: "earth-innovation",
     description: "Earth innovation platform",
-    thumbnail: "https://assets10.lottiefiles.com/packages/lf20_3vbhd.json", // Lottie animation URL
+    thumbnail: "/lotties/earth-innovation.json", // Self-hosted Lottie animation
     images: [],
     tags: ["Enterprise", "Innovation", "Platform"],
     technologies: ["React", "Node.js"],
@@ -153,17 +154,13 @@ const figmaProjects = [
   },
 ];
 
-export function ProjectsSection() {
-  const projects = useQuery(api.projects.queries.getProjects);
+type CardProject = React.ComponentProps<typeof ProjectCard>["project"];
 
-  // Use Figma projects as fallback when Convex data is loading or empty
-  const displayProjects =
-    projects && projects.length > 0 ? projects : figmaProjects;
-
+function ProjectsGrid({ displayProjects }: { displayProjects: CardProject[] }) {
   return (
     <section id="work" className="w-full pb-8" aria-labelledby="work-heading">
       <div className="flex flex-col gap-6 w-full">
-        {/* 
+        {/*
           Responsive grid matching Figma design:
           - Mobile and tablet (< 1408px): Single column layout
           - Desktop (>= 1408px): Two columns at 668px each with 24px gap
@@ -182,4 +179,21 @@ export function ProjectsSection() {
       </div>
     </section>
   );
+}
+
+function ProjectsSectionWithConvex() {
+  const projects = useQuery(api.projects.queries.getProjects);
+
+  // Use Figma projects as fallback when Convex data is loading or empty
+  const displayProjects =
+    projects && projects.length > 0 ? projects : figmaProjects;
+
+  return <ProjectsGrid displayProjects={displayProjects} />;
+}
+
+export function ProjectsSection() {
+  // Without a Convex deployment (e.g. static export), render the fallback
+  // projects directly instead of crashing on a missing Convex client.
+  if (!convex) return <ProjectsGrid displayProjects={figmaProjects} />;
+  return <ProjectsSectionWithConvex />;
 }

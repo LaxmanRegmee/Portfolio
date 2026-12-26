@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Adamina, Geist, Geist_Mono, Tinos } from "next/font/google";
-import localFont from "next/font/local";
 import { Providers } from "./providers";
 import "./globals.css";
 

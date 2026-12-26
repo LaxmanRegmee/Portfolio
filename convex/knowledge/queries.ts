@@ -61,7 +61,7 @@ export const searchKnowledge = action({
       args,
     );
     return (
-      results?.filter((r: any): r is NonNullable<typeof r> => r !== null) ??
+      results?.filter((r): r is NonNullable<typeof r> => r !== null) ??
       null
     );
   },

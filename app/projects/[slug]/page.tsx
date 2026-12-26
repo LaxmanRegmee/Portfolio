@@ -1,8 +1,7 @@
 "use client";
 
-import { useParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // Project data matching Figma design
@@ -11,7 +10,7 @@ const projectData = {
   title: "PokerGPT",
   subtitle: "Shipped 2023",
   headline: "The world's first AI poker coach",
-  thumbnail: "https://assets10.lottiefiles.com/packages/lf20_3rwasyjy.json",
+  thumbnail: "/lotties/pokergpt.json",
   videoUrl: "https://example.com/pokergpt.mp4",
   meta: {
     role: "Product Designer & Frontend Engineer",
@@ -211,10 +210,7 @@ const navigationItems = [
 ];
 
 export default function ProjectDetailPage() {
-  const params = useParams();
-  const slug = params.slug as string;
-
-  // In a real app, you'd fetch project data based on slug
+  // In a real app, you'd fetch project data based on the slug
   const project = projectData;
 
   return (
