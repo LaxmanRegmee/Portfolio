@@ -228,7 +228,8 @@
     .page-sheet-inner .sheet-figure-row figure { flex: none; width: 100%; border-radius: 14px; background: #f1ece5; }
   }
   .page-close-btn {
-    position: fixed; top: 40px; right: calc((100vw - min(1000px, calc(100vw - 128px))) / 2 + 16px); z-index: 4001;
+    /* Above the grabber layer (scrim 4001, grabber 4002). */
+    position: fixed; top: 40px; right: calc((100vw - min(1000px, calc(100vw - 128px))) / 2 + 16px); z-index: 4003;
     width: 48px; height: 48px; border-radius: 50%;
     border: 0; cursor: pointer;
     background: #f3f3f3; color: #141414;
