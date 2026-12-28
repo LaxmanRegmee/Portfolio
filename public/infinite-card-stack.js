@@ -172,6 +172,7 @@
 
   var dragging = false;
   var downCard = null, downX = 0, downY = 0, downT = 0;
+  var downFlipCard = null, downFlipToBack = false;
   var lastY = 0;
   var dragAcc = 0, dragBase = 0;
   var lastSmearStep = 0;
@@ -205,7 +206,10 @@
      changes progress. No timer, step cap, or momentum filter runs. */
   window.addEventListener("wheel", function (e) {
     if (pageOpen) return;
-    if (e.ctrlKey || pageOverlay || switchAnim || uiState === "flipped") return;
+    if (e.ctrlKey || pageOverlay) return;
+    /* Wheel input interrupts a tab switch or a card flip at once. */
+    if (switchAnim) finishSwitchNow();
+    if (flippingCard || flippedCard) cancelCardAnim();
     e.preventDefault();
     var unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
     var dy = e.deltaY * unit;
@@ -229,10 +233,13 @@
   stage.addEventListener("pointerdown", function (e) {
     downCard = e.target && e.target.closest ? e.target.closest(".card") : null;
     downX = e.clientX; downY = e.clientY; downT = performance.now();
-    if (pageOverlay || switchAnim || uiState === "flipped" ||
-        uiState === "opening" || uiState === "closing" || flippingCard) return;
-    /* Grabbing the stack during card travel takes over at once. */
-    if (uiState === "travelling") cancelCardAnim();
+    if (pageOverlay || uiState === "opening" || uiState === "closing") return;
+    /* Grabbing the stack interrupts any running animation at once:
+       a tab switch finishes now, travel and flips cancel now. */
+    if (switchAnim) finishSwitchNow();
+    downFlipCard = flippingCard || flippedCard;
+    downFlipToBack = flippingCard ? flippingToBack : !!flippedCard;
+    if (uiState === "travelling" || flippingCard || flippedCard) cancelCardAnim();
     dragging = true;
     lastY = e.clientY;
     dragAcc = 0; dragBase = goal;
@@ -251,6 +258,8 @@
   });
 
   function endDrag() {
+    downFlipCard = null;
+    downFlipToBack = false;
     if (!dragging) return;
     dragging = false;
     dragAcc = 0;
@@ -258,10 +267,14 @@
   }
   stage.addEventListener("pointerup", function (e) {
     var c = downCard; downCard = null;
+    var flipCard = downFlipCard, flipToBack = downFlipToBack;
     endDrag();
     if (!c || pageOverlay) return;
     var dist = Math.hypot(e.clientX - downX, e.clientY - downY);
     if (dist < 8 && performance.now() - downT < 600) {
+      /* A tap on a flipping card already cancelled the flip on
+         pointerdown. Do not flip it again. */
+      if (flipCard && c === flipCard && flipToBack) return;
       activateCard(c);
     }
   });
@@ -711,6 +724,14 @@
     document.body.appendChild(closeBtn);
     /* Release the stack touch lock so the sheet can pan vertically. */
     document.body.classList.add("page-open");
+    /* A backdrop tap closes at once, even during opening.
+       A sheet tap during closing reopens at once. */
+    backdrop.addEventListener("click", function () {
+      if (uiState === "closing") reopenPage(); else closePage();
+    });
+    overlay.addEventListener("click", function () {
+      if (uiState === "closing") reopenPage();
+    });
     pageBackdrop = backdrop;
     pageCloseBtn = closeBtn;
     pageOverlay = overlay;
@@ -772,8 +793,10 @@
        The open chain sees a stale token and stops. */
     if ((uiState !== "open" && uiState !== "opening") || !pageOverlay) return Promise.resolve();
     animToken++;
+    var closeToken = animToken;
     uiState = "closing";
     var overlay = pageOverlay, card = openCard;
+    overlay._closeScrollTop = overlay.scrollTop;
     var hero = overlay.querySelector(".page-hero");
     function finishClose() {
       restoreVideo();
@@ -792,13 +815,14 @@
     if (reduced.matches) {
       overlay.classList.remove("is-live");
       overlay.style.opacity = "0";
-      return wait(150).then(finishClose);
+      return wait(150).then(function () { if (closeToken === animToken) finishClose(); });
     }
     /* Fade the text out over 100ms, scroll to the top, then shrink
        the same overlay back to the card rectangle over 350ms. */
     overlay.classList.remove("is-live");
     overlay.classList.add("is-closing");
     return wait(100).then(function () {
+      if (closeToken !== animToken) return;
       overlay.scrollTop = 0;
       var rect = card.getBoundingClientRect();
       overlay.classList.remove("is-expanded");
@@ -810,7 +834,44 @@
       overlay.style.boxShadow = "0 0 0 rgba(0, 0, 0, 0)";
       if (hero) hero.style.height = rect.height + "px";
       return wait(350);
-    }).then(finishClose);
+    }).then(function () { if (closeToken === animToken) finishClose(); });
+  }
+
+  /* A tap during closing reverses the sheet at once. CSS geometry
+     transitions animate back from the current rendered position. */
+  function reopenPage() {
+    if (uiState !== "closing" || !pageOverlay) return;
+    animToken++;
+    var token = animToken;
+    uiState = "opening";
+    var overlay = pageOverlay;
+    var hero = overlay.querySelector(".page-hero");
+    overlay.classList.remove("is-closing");
+    if (reduced.matches) {
+      overlay.classList.add("is-live");
+      overlay.style.opacity = "1";
+      if (pageBackdrop) pageBackdrop.style.opacity = "1";
+      if (pageCloseBtn) pageCloseBtn.classList.add("is-visible");
+      uiState = "open";
+      return;
+    }
+    var finalRect = heroFinalRect();
+    overlay.classList.add("is-expanded");
+    overlay.style.left = finalRect.left + "px";
+    overlay.style.top = finalRect.top + "px";
+    overlay.style.width = finalRect.width + "px";
+    overlay.style.height = finalRect.height + "px";
+    overlay.style.borderRadius = "30px 30px 0 0";
+    overlay.style.boxShadow = "0 20px 60px rgba(0, 0, 0, .2)";
+    if (hero) hero.style.height = finalRect.heroHeight + "px";
+    if (pageBackdrop) pageBackdrop.style.opacity = "1";
+    if (pageCloseBtn) pageCloseBtn.classList.add("is-visible");
+    wait(350).then(function () {
+      if (token !== animToken || pageOverlay !== overlay) return;
+      overlay.classList.add("is-live");
+      overlay.scrollTop = overlay._closeScrollTop || 0;
+      uiState = "open";
+    });
   }
 
   function activateCard(card) {
@@ -863,11 +924,11 @@
   document.addEventListener("keydown", function (e) {
     if (e.key !== "ArrowDown" && e.key !== "ArrowRight" &&
         e.key !== "ArrowUp" && e.key !== "ArrowLeft") return;
-    if (pageOverlay || switchAnim || uiState === "flipped" ||
-        uiState === "opening" || uiState === "closing" || flippingCard) return;
+    if (pageOverlay || uiState === "opening" || uiState === "closing") return;
     e.preventDefault();
-    /* An arrow during card travel retargets the spring at once. */
-    if (uiState === "travelling") cancelCardAnim();
+    /* An arrow interrupts a tab switch, travel, or flip at once. */
+    if (switchAnim) finishSwitchNow();
+    if (flippingCard || flippedCard || uiState === "travelling") cancelCardAnim();
     goal += (e.key === "ArrowDown" || e.key === "ArrowRight") ? 1 : -1;
     lastInput = performance.now();
   });
