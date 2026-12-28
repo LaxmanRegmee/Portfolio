@@ -18,11 +18,11 @@
 .lift {
   position: absolute;
   inset: 0;
-  transition: transform 0.85s cubic-bezier(0.45, 0, 0.18, 1);
+  transition: transform 0.6s cubic-bezier(0.45, 0, 0.18, 1);
 }
 .inner {
   transform-style: preserve-3d;
-  transition: transform 0.85s cubic-bezier(0.45, 0, 0.18, 1);
+  transition: transform 0.6s cubic-bezier(0.45, 0, 0.18, 1);
   position: absolute;
   inset: 0;
 }
