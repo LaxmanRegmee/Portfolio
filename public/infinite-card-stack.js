@@ -126,7 +126,9 @@
        the hidden stack. Only keep the overlay filled to the bottom. */
     if (pageOverlay) {
       if (pageOverlay.classList.contains("is-live")) {
-        pageOverlay.style.height = (vh - (parseFloat(pageOverlay.style.top) || 0)) + "px";
+        pageOverlay.style.height = vw <= 640
+          ? "calc(100svh - " + (parseFloat(pageOverlay.style.top) || 0) + "px)"
+          : (vh - (parseFloat(pageOverlay.style.top) || 0)) + "px";
       }
       return;
     }
@@ -677,7 +679,10 @@
     var w = mobile ? window.innerWidth : Math.min(1000, window.innerWidth - 128);
     var top = mobile ? 35 : 24;
     var heroH = mobile ? w * 273.859 / 402 : w * 9 / 16;
-    return { left: (window.innerWidth - w) / 2, top: top, width: w, heroHeight: heroH, height: window.innerHeight - top };
+    /* Mobile uses stable viewport height (svh) so the sheet does not
+       resize when mobile browser chrome shows or hides. */
+    var heightCss = mobile ? "calc(100svh - " + top + "px)" : (window.innerHeight - top) + "px";
+    return { left: (window.innerWidth - w) / 2, top: top, width: w, heroHeight: heroH, height: window.innerHeight - top, heightCss: heightCss };
   }
   var movedVideo = null;
   var pageBackdrop = null;
@@ -801,7 +806,7 @@
       overlay.style.left = finalRect.left + "px";
       overlay.style.top = finalRect.top + "px";
       overlay.style.width = finalRect.width + "px";
-      overlay.style.height = finalRect.height + "px";
+      overlay.style.height = finalRect.heightCss;
       overlay.style.borderRadius = "30px 30px 0 0";
       overlay.style.boxShadow = "0 20px 60px rgba(0, 0, 0, .2)";
       overlay.style.opacity = "0";
@@ -831,10 +836,9 @@
     overlay.style.boxShadow = "0 20px 60px rgba(0, 0, 0, .2)";
     hero.style.height = finalRect.heroHeight + "px";
     backdrop.style.opacity = "1";
-    /* At 360ms after the click (just after the 350ms expansion), fade
-       in all text over 300ms. The old 600ms wait left the sheet open
-       but not scrollable, so the first mobile swipe did nothing. */
-    return wait(Math.max(0, 360 - (performance.now() - startT))).then(function () {
+    /* At 460ms after the card starts opening (just after the 450ms
+       expansion), fade in all text over 300ms and make the sheet live. */
+    return wait(Math.max(0, 460 - (performance.now() - startT))).then(function () {
       if (pageOverlay !== overlay || openToken !== animToken) return;
       overlay.classList.add("is-live");
       closeBtn.classList.add("is-visible"); showPageChrome();
@@ -935,7 +939,7 @@
     if (hero) hero.style.height = finalRect.heroHeight + "px";
     if (pageBackdrop) pageBackdrop.style.opacity = "1";
     if (pageCloseBtn) pageCloseBtn.classList.add("is-visible"); showPageChrome();
-    wait(350).then(function () {
+    wait(450).then(function () {
       if (token !== animToken || pageOverlay !== overlay) return;
       overlay.classList.add("is-live");
       overlay.scrollTop = overlay._closeScrollTop || 0;
@@ -1136,7 +1140,12 @@
         velocity = 0;
       }
     }
-    if (travelResolve && progress === goal) {
+    /* Resolve card travel at visual arrival, not at the exact spring
+       snap. The strict snap added a dead tail of about 0.5s where the
+       card already looked at the front but flip/open had not started. */
+    if (travelResolve && Math.abs(progress - goal) < 0.03 && Math.abs(velocity) < 0.25) {
+      progress = goal;
+      velocity = 0;
       var travelDone = travelResolve;
       travelResolve = null;
       travelDone();
