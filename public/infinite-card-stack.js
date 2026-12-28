@@ -126,7 +126,9 @@
        the hidden stack. Only keep the overlay filled to the bottom. */
     if (pageOverlay) {
       if (pageOverlay.classList.contains("is-live")) {
-        pageOverlay.style.height = (vh - (parseFloat(pageOverlay.style.top) || 0)) + "px";
+        pageOverlay.style.height = vw <= 640
+          ? "calc(100svh - " + (parseFloat(pageOverlay.style.top) || 0) + "px)"
+          : (vh - (parseFloat(pageOverlay.style.top) || 0)) + "px";
       }
       return;
     }
@@ -677,7 +679,10 @@
     var w = mobile ? window.innerWidth : Math.min(1000, window.innerWidth - 128);
     var top = mobile ? 35 : 24;
     var heroH = mobile ? w * 273.859 / 402 : w * 9 / 16;
-    return { left: (window.innerWidth - w) / 2, top: top, width: w, heroHeight: heroH, height: window.innerHeight - top };
+    /* Mobile uses stable viewport height (svh) so the sheet does not
+       resize when mobile browser chrome shows or hides. */
+    var heightCss = mobile ? "calc(100svh - " + top + "px)" : (window.innerHeight - top) + "px";
+    return { left: (window.innerWidth - w) / 2, top: top, width: w, heroHeight: heroH, height: window.innerHeight - top, heightCss: heightCss };
   }
   var movedVideo = null;
   var pageBackdrop = null;
@@ -801,7 +806,7 @@
       overlay.style.left = finalRect.left + "px";
       overlay.style.top = finalRect.top + "px";
       overlay.style.width = finalRect.width + "px";
-      overlay.style.height = finalRect.height + "px";
+      overlay.style.height = finalRect.heightCss;
       overlay.style.borderRadius = "30px 30px 0 0";
       overlay.style.boxShadow = "0 20px 60px rgba(0, 0, 0, .2)";
       overlay.style.opacity = "0";
