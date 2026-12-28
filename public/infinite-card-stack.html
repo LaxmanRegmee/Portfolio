@@ -25,6 +25,10 @@
      The browser intersects touch-action up the ancestor chain.
      JS adds this class while the case study is open. */
   body.page-open { touch-action: pan-y; }
+  /* Pause hidden ambient loops behind the open sheet. */
+  body.page-open .card .art-spin,
+  body.page-open .card .art-stripes,
+  body.page-open .exp-sun-img { animation-play-state: paused; }
 
   /* SVG smear filter for the logo (scale driven from JS by scroll speed) */
   .svg-defs { position: absolute; width: 0; height: 0; }
