@@ -945,16 +945,25 @@
       if (reduced.matches) {
         overlay.style.transform = "";
         overlay.style.transition = "";
+        grabber.style.transform = "";
+        grabber.style.transition = "";
+        if (pageScrim) pageScrim.style.opacity = "";
         backdrop.style.opacity = "1";
         return;
       }
       overlay.style.transition = "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)";
       overlay.style.transform = "translate3d(0px, 0px, 0px)";
+      /* The pill and scrim ride with the sheet, never outside it. */
+      grabber.style.transition = "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)";
+      grabber.style.transform = "translateX(-50%) translate3d(0px, 0px, 0px)";
+      if (pageScrim) pageScrim.style.opacity = "";
       backdrop.style.opacity = "1";
       clearTimeout(snapTimer);
       snapTimer = setTimeout(function () {
         overlay.style.transform = "";
         overlay.style.transition = "";
+        grabber.style.transform = "";
+        grabber.style.transition = "";
       }, 260);
     }
     grabber.addEventListener("pointerdown", function (e) {
@@ -965,6 +974,7 @@
       lastT = performance.now();
       grabber.classList.add("is-dragging");
       overlay.style.transition = "none";
+      grabber.style.transition = "none";
       try { grabber.setPointerCapture(e.pointerId); } catch (err) {}
     });
     grabber.addEventListener("pointermove", function (e) {
@@ -977,6 +987,8 @@
       lastT = now;
       if (!reduced.matches) {
         overlay.style.transform = "translate3d(0px, " + dy + "px, 0px)";
+        grabber.style.transform = "translateX(-50%) translate3d(0px, " + dy + "px, 0px)";
+        if (pageScrim) pageScrim.style.opacity = String(1 - Math.min(dy / 150, 1));
         backdrop.style.opacity = String(1 - Math.min(dy / 400, 0.6));
       }
     });
@@ -992,6 +1004,9 @@
           overlay.style.top = ((parseFloat(overlay.style.top) || 0) + dy) + "px";
           overlay.style.transform = "";
           overlay.style.transition = "";
+          grabber.style.transform = "";
+          grabber.style.transition = "";
+          if (pageScrim) pageScrim.style.opacity = "";
         }
         closePage();
       } else {
