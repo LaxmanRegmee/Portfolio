@@ -216,12 +216,23 @@
     acc += dy;
     var steps = Math.sign(acc) * Math.round(Math.abs(acc) / PX_PER_CARD);
     goal = base + steps;
+    /* Wheel input during card travel cancels the pending reveal. */
+    if (travelResolve) {
+      animToken++;
+      var travelDone = travelResolve;
+      travelResolve = null;
+      if (uiState === "travelling") uiState = "idle";
+      travelDone();
+    }
   }, { passive: false });
 
   stage.addEventListener("pointerdown", function (e) {
     downCard = e.target && e.target.closest ? e.target.closest(".card") : null;
     downX = e.clientX; downY = e.clientY; downT = performance.now();
-    if (pageOverlay || switchAnim || isBusy() || uiState === "flipped") return;
+    if (pageOverlay || switchAnim || uiState === "flipped" ||
+        uiState === "opening" || uiState === "closing" || flippingCard) return;
+    /* Grabbing the stack during card travel takes over at once. */
+    if (uiState === "travelling") cancelCardAnim();
     dragging = true;
     lastY = e.clientY;
     dragAcc = 0; dragBase = goal;
@@ -280,6 +291,30 @@
      a brief empty moment, then the new stack enters back to front. */
   var switchToken = 0;
   var switchAnim = null;
+  var switchTimer1 = null, switchTimer2 = null;
+  /* Interrupt a tab switch at once. The pending timers become no-ops. */
+  function cancelSwitchTimers() {
+    switchToken++;
+    if (switchTimer1) { clearTimeout(switchTimer1); switchTimer1 = null; }
+    if (switchTimer2) { clearTimeout(switchTimer2); switchTimer2 = null; }
+    switchAnim = null;
+  }
+  function clearCardSwitchStyles() {
+    for (var i = 0; i < cards.length; i++) {
+      cards[i].style.opacity = "";
+      cards[i].style.visibility = "";
+      cards[i].style.filter = "";
+    }
+  }
+  /* Finish the current switch now. The target tab is shown at once. */
+  function finishSwitchNow() {
+    if (!switchAnim) return;
+    cancelSwitchTimers();
+    applyTabVisibility();
+    goal = Math.round(goal / N) * N;
+    v = 0;
+    clearCardSwitchStyles();
+  }
   function applyTabVisibility() {
     list = cards.filter(function (c) { return c.dataset.tab === activeTab; });
     N = list.length;
@@ -290,9 +325,13 @@
   }
   function setTab(tab) {
     if (tab === activeTab) return;
-    if (isBusy() || pageOverlay || switchAnim) return;
+    /* The case study covers the nav while it is open. All other
+       animations are interruptible: a new tap takes effect at once,
+       like an iOS tap during a transition. */
+    if (pageOverlay) return;
     stopIdle();
-    if (flippedCard) { flippedCard.classList.remove("flipped"); flippedCard = null; uiState = "idle"; }
+    var interrupted = !!switchAnim || isBusy();
+    cancelCardAnim();
     activeTab = tab;
     for (var i = 0; i < tabButtons.length; i++) {
       tabButtons[i].setAttribute(
@@ -301,19 +340,44 @@
       );
     }
     positionTabPill();
-    var token = ++switchToken;
     dragging = false;
     var leaveMs = reduced.matches ? 0 : 350;
     var gapMs = reduced.matches ? 0 : 50;
     var enterMs = reduced.matches ? 0 : 430;
+    if (interrupted) {
+      /* Do not replay a leave phase. Show the new tab at once and
+         enter it from the current frame. */
+      cancelSwitchTimers();
+      var enterToken = ++switchToken;
+      applyTabVisibility();
+      goal = Math.round(goal / N) * N;
+      v = 0;
+      clearCardSwitchStyles();
+      if (reduced.matches) return;
+      switchAnim = {
+        phase: "entering",
+        start: performance.now(),
+        front0: ((Math.round(progress) % N) + N) % N,
+        enterStart: performance.now()
+      };
+      switchTimer2 = setTimeout(function () {
+        if (enterToken !== switchToken) return;
+        switchAnim = null;
+        switchTimer2 = null;
+        clearCardSwitchStyles();
+      }, enterMs);
+      return;
+    }
+    var token = ++switchToken;
     switchAnim = {
       phase: "leaving",
       start: performance.now(),
       front0: ((Math.round(progress) % N) + N) % N,
       enterStart: 0
     };
-    setTimeout(function () {
+    switchTimer1 = setTimeout(function () {
       if (token !== switchToken || !switchAnim) return;
+      switchTimer1 = null;
       applyTabVisibility();
       /* Show the first card of the new tab. Goal stays a whole number. */
       goal = Math.round(goal / N) * N;
@@ -326,8 +390,9 @@
       switchAnim.phase = "entering";
       switchAnim.enterStart = performance.now() + gapMs;
     }, leaveMs);
-    setTimeout(function () {
+    switchTimer2 = setTimeout(function () {
       if (token !== switchToken) return;
+      switchTimer2 = null;
       switchAnim = null;
       for (var k = 0; k < list.length; k++) list[k].style.filter = "";
     }, leaveMs + gapMs + enterMs);
@@ -346,7 +411,10 @@
     front0: 0,
     enterStart: performance.now() + (reduced.matches ? 0 : 60)
   };
-  setTimeout(function () {
+  var loadToken = ++switchToken;
+  switchTimer2 = setTimeout(function () {
+    if (loadToken !== switchToken) return;
+    switchTimer2 = null;
     switchAnim = null;
     for (var li = 0; li < list.length; li++) list[li].style.filter = "";
   }, reduced.matches ? 0 : 490);
@@ -358,6 +426,12 @@
   /* State machine: idle -> travelling -> flipped/opening -> open/flipped -> closing -> idle. */
   var uiState = "idle";
   var flippedCard = null;
+  var flippingCard = null;
+  var flippingToBack = false;
+  /* Bumped on every cancel. Stale promise chains check this token
+     and stop, so a cancelled animation cannot finish behind the
+     user's back and override the interrupting tap. */
+  var animToken = 0;
   var openCard = null;
   var pageOverlay = null;
   var pageOpen = false;
@@ -392,14 +466,41 @@
     });
   }
 
+  /* Cancel travel and flip work at once. CSS transitions on the
+     card face then animate back from the current position. */
+  function cancelCardAnim() {
+    animToken++;
+    if (travelResolve) {
+      var done = travelResolve;
+      travelResolve = null;
+      done();
+    }
+    if (flippingCard) {
+      flippingCard.classList.remove("flipped");
+      flippingCard = null;
+    }
+    if (flippedCard) {
+      flippedCard.classList.remove("flipped");
+      flippedCard = null;
+    }
+    if (uiState !== "open" && uiState !== "closing") uiState = "idle";
+  }
+
   function flipTo(card, toBack) {
     stopIdle();
+    var token = ++animToken;
+    flippingCard = card;
+    flippingToBack = toBack;
     uiState = toBack ? "flipping" : "unflipping";
     card.classList.toggle("flipped", toBack);
-    return sleep(210).then(function () {
+    var chain = sleep(210).then(function () {
+      if (token !== animToken) return;
+      flippingCard = null;
       flippedCard = toBack ? card : null;
       uiState = toBack ? "flipped" : "idle";
     });
+    chain._animToken = token;
+    return chain;
   }
 
   function heroArtwork(card) {
@@ -554,6 +655,8 @@
     uiState = "opening";
     openCard = card;
     pageOpen = true;
+    /* Esc during opening cancels this chain. closePage bumps the token. */
+    var openToken = ++animToken;
     var startT = performance.now();
     var meta = cardMeta(card);
     var rect = card.getBoundingClientRect();
@@ -631,7 +734,7 @@
       overlay.style.opacity = "1";
       backdrop.style.opacity = "1";
       return wait(150).then(function () {
-        if (pageOverlay !== overlay) return;
+        if (pageOverlay !== overlay || openToken !== animToken) return;
         uiState = "open";
         /* Do not focus on touch screens. Mobile Safari can jump the
            scroll position on focus, even with preventScroll. */
@@ -653,19 +756,22 @@
        in all text over 300ms. The old 600ms wait left the sheet open
        but not scrollable, so the first mobile swipe did nothing. */
     return wait(Math.max(0, 360 - (performance.now() - startT))).then(function () {
-      if (pageOverlay !== overlay) return;
+      if (pageOverlay !== overlay || openToken !== animToken) return;
       overlay.classList.add("is-live");
       closeBtn.classList.add("is-visible");
       return wait(300);
     }).then(function () {
-      if (pageOverlay !== overlay) return;
+      if (pageOverlay !== overlay || openToken !== animToken) return;
       uiState = "open";
       if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) built.heading.focus({ preventScroll: true });
     });
   }
 
   function closePage() {
-    if (uiState !== "open" || !pageOverlay) return Promise.resolve();
+    /* Esc or the close button during opening closes at once.
+       The open chain sees a stale token and stops. */
+    if ((uiState !== "open" && uiState !== "opening") || !pageOverlay) return Promise.resolve();
+    animToken++;
     uiState = "closing";
     var overlay = pageOverlay, card = openCard;
     var hero = overlay.querySelector(".page-hero");
@@ -708,21 +814,43 @@
   }
 
   function activateCard(card) {
-    if (isBusy() || switchAnim || uiState === "open") return Promise.resolve();
-    var chain = Promise.resolve();
+    if (pageOverlay || uiState === "open" || uiState === "closing") return Promise.resolve();
+    /* A tap during a tab switch finishes that switch at once. */
+    if (switchAnim) finishSwitchNow();
+    if (list.indexOf(card) < 0) return Promise.resolve();
+    if (flippingCard) {
+      /* Second tap on a flipping card closes the flip at once.
+         A tap on another card cancels the flip and acts on the new card. */
+      var wasFlipping = flippingCard;
+      var wasToBack = flippingToBack;
+      cancelCardAnim();
+      if (card === wasFlipping && wasToBack) return Promise.resolve();
+      return revealCard(card);
+    }
+    if (uiState === "travelling") {
+      /* Retarget the travel at once. The old chain sees a stale
+         token and stops instead of opening the old card. */
+      cancelCardAnim();
+      return revealCard(card);
+    }
     if (flippedCard) {
       var was = flippedCard;
-      chain = flipTo(was, false).then(function () {
+      var unflip = flipTo(was, false);
+      return unflip.then(function () {
+        if (unflip._animToken !== animToken) return null;
         if (card === was) return null;
         return revealCard(card);
       });
-      return chain;
     }
     return revealCard(card);
   }
   function revealCard(card) {
     if (list.indexOf(card) !== frontIndex()) {
-      return travelTo(card).then(function () { return revealFront(card); });
+      var token = animToken;
+      return travelTo(card).then(function () {
+        if (token !== animToken) return null;
+        return revealFront(card);
+      });
     }
     return revealFront(card);
   }
@@ -735,16 +863,19 @@
   document.addEventListener("keydown", function (e) {
     if (e.key !== "ArrowDown" && e.key !== "ArrowRight" &&
         e.key !== "ArrowUp" && e.key !== "ArrowLeft") return;
-    if (pageOverlay || switchAnim || isBusy() || uiState === "flipped") return;
+    if (pageOverlay || switchAnim || uiState === "flipped" ||
+        uiState === "opening" || uiState === "closing" || flippingCard) return;
     e.preventDefault();
+    /* An arrow during card travel retargets the spring at once. */
+    if (uiState === "travelling") cancelCardAnim();
     goal += (e.key === "ArrowDown" || e.key === "ArrowRight") ? 1 : -1;
     lastInput = performance.now();
   });
 
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
-    if (uiState === "open") closePage();
-    else if (uiState === "flipped" && flippedCard) flipTo(flippedCard, false);
+    if (uiState === "open" || uiState === "opening") closePage();
+    else if (isBusy() || flippedCard) cancelCardAnim();
   });
 
   function frame(now) {
