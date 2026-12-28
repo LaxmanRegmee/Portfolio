@@ -20,6 +20,11 @@
     user-select: none;
     touch-action: none;
   }
+  /* The stack needs touch-action: none. The case study needs pan-y.
+     The overlay rule alone is not sufficient on mobile browsers.
+     The browser intersects touch-action up the ancestor chain.
+     JS adds this class while the case study is open. */
+  body.page-open { touch-action: pan-y; }
 
   /* SVG smear filter for the logo (scale driven from JS by scroll speed) */
   .svg-defs { position: absolute; width: 0; height: 0; }
@@ -112,7 +117,9 @@
     overflow: hidden;
     font-family: Inter, -apple-system, "Segoe UI", sans-serif;
     transition: top 0.35s cubic-bezier(0.16, 1, 0.3, 1), left 0.35s cubic-bezier(0.16, 1, 0.3, 1), width 0.35s cubic-bezier(0.16, 1, 0.3, 1), height 0.35s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.08s ease;
-    will-change: top, left, width, height;
+    /* Do not promote this huge layer. will-change on layout properties
+       costs memory on mobile and gives no compositor benefit. */
+    contain: layout style;
   }
   .page-overlay.is-reduced { transition: opacity 0.15s ease; }
   .page-backdrop {
@@ -121,8 +128,35 @@
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     transition: opacity 0.35s ease;
+    /* Make the backdrop a scroll container so overscroll is contained. */
+    overflow: hidden;
+    overscroll-behavior: contain;
   }
-  .page-overlay.is-live { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+  /* Once live, stop transitioning geometry. URL-bar resizes then apply
+     at once. A lagging height transition looks like a scroll glitch. */
+  .page-overlay.is-live {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    transition: box-shadow 0.08s ease;
+    will-change: auto;
+  }
+  /* A touch must start a scroll on text and on images too.
+     Images must not start a drag or a long-press callout. */
+  .page-overlay.is-live, .page-overlay.is-live * { touch-action: pan-y; }
+  .page-overlay.is-live img {
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+    user-select: none;
+  }
+  /* Skip layout and paint for figures below the fold while scrolling. */
+  .page-sheet-inner .sheet-figure,
+  .page-sheet-inner .sheet-figure-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 240px;
+  }
   .page-overlay::-webkit-scrollbar { display: none; }
   .page-hero {
     position: relative; width: 100%; flex: none;
@@ -167,6 +201,13 @@
   .page-sheet-inner .sheet-meta dd.sheet-meta-link img { width: 9px; height: 9px; margin-left: 4px; }
   .page-close-btn img { display: block; width: 15px; height: 15px; margin: auto; }
   @media (max-width: 640px) {
+    /* A full-screen 14px blur under a scrolling sheet drops frames
+       on mobile GPUs. Use a lighter blur and a stronger tint. */
+    .page-backdrop {
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      background: rgba(241, 236, 229, 0.82);
+    }
     .page-sheet-inner { padding: 32px 0 64px; }
     .page-sheet-inner .sheet-header, .page-sheet-inner .sheet-body-text, .page-sheet-inner .sheet-statement, .page-sheet-inner .sheet-footer { width: min(330px, calc(100% - 48px)); }
     .page-sheet-inner .sheet-lead, .page-sheet-inner .sheet-body-text { font-size: 17px; line-height: 24.65px; }

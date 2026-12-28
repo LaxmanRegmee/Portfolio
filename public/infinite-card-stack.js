@@ -112,9 +112,19 @@
   var u = 1, vh = 872;
   var cardW = 372, cardH = 252, y0 = 500;
 
+  var resizeQueued = false;
   function resize() {
     var vw = window.innerWidth;
     vh = window.innerHeight;
+    /* Mobile browsers fire resize when the URL bar shows or hides
+       during scroll. While the case study is open, do not rebuild
+       the hidden stack. Only keep the overlay filled to the bottom. */
+    if (pageOverlay) {
+      if (pageOverlay.classList.contains("is-live")) {
+        pageOverlay.style.height = (vh - (parseFloat(pageOverlay.style.top) || 0)) + "px";
+      }
+      return;
+    }
     u = Math.min(vw / 406, vh / 872);
     cardW = 372 * u;
     cardH = 252 * u;
@@ -133,7 +143,12 @@
     nav.style.gap = (28 * u) + "px";
     positionTabPill();
   }
-  window.addEventListener("resize", resize);
+  /* Coalesce resize bursts (URL bar, rotation) into one per frame. */
+  window.addEventListener("resize", function () {
+    if (resizeQueued) return;
+    resizeQueued = true;
+    requestAnimationFrame(function () { resizeQueued = false; resize(); });
+  });
   resize();
 
   function topAt(d) {
@@ -405,6 +420,8 @@
       var f = el("div", cls);
       var img = document.createElement("img");
       img.src = src; img.alt = alt; img.loading = "lazy";
+      /* Async decode and no image drag keep the first scroll smooth. */
+      img.decoding = "async"; img.draggable = false; img.fetchPriority = "low";
       f.appendChild(img);
       return f;
     }
@@ -415,6 +432,7 @@
         f.style.aspectRatio = it.ratio;
         var img = document.createElement("img");
         img.src = it.src; img.alt = it.alt; img.loading = "lazy";
+        img.decoding = "async"; img.draggable = false; img.fetchPriority = "low";
         f.appendChild(img);
         row.appendChild(f);
       });
@@ -544,6 +562,7 @@
       if (meta.title === "Please") {
         var img = document.createElement("img");
         img.className = "media"; img.src = "figma/case/please-hero.png"; img.alt = "Please AI";
+        img.decoding = "async"; img.draggable = false; img.fetchPriority = "high";
         return img;
       }
       return heroArtwork(card);
@@ -563,7 +582,7 @@
     var closeBtn = document.createElement("button");
     closeBtn.type = "button"; closeBtn.className = "page-close-btn";
     var closeImg = document.createElement("img");
-    closeImg.src = "figma/case/close.svg"; closeImg.alt = "";
+    closeImg.src = "figma/case/close.svg"; closeImg.alt = ""; closeImg.draggable = false;
     closeBtn.appendChild(closeImg);
     closeBtn.setAttribute("aria-label", "Close " + meta.title);
     closeBtn.addEventListener("click", function () { closePage(); });
@@ -585,6 +604,8 @@
     document.body.appendChild(backdrop);
     document.body.appendChild(overlay);
     document.body.appendChild(closeBtn);
+    /* Release the stack touch lock so the sheet can pan vertically. */
+    document.body.classList.add("page-open");
     pageBackdrop = backdrop;
     pageCloseBtn = closeBtn;
     pageOverlay = overlay;
@@ -610,7 +631,9 @@
       return wait(150).then(function () {
         if (pageOverlay !== overlay) return;
         uiState = "open";
-        built.heading.focus({ preventScroll: true });
+        /* Do not focus on touch screens. Mobile Safari can jump the
+           scroll position on focus, even with preventScroll. */
+        if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) built.heading.focus({ preventScroll: true });
       });
     }
     void overlay.offsetWidth;
@@ -624,8 +647,10 @@
     overlay.style.boxShadow = "0 20px 60px rgba(0, 0, 0, .2)";
     hero.style.height = finalRect.heroHeight + "px";
     backdrop.style.opacity = "1";
-    /* At 600ms after the click, fade in all text over 300ms. */
-    return wait(Math.max(0, 600 - (performance.now() - startT))).then(function () {
+    /* At 360ms after the click (just after the 350ms expansion), fade
+       in all text over 300ms. The old 600ms wait left the sheet open
+       but not scrollable, so the first mobile swipe did nothing. */
+    return wait(Math.max(0, 360 - (performance.now() - startT))).then(function () {
       if (pageOverlay !== overlay) return;
       overlay.classList.add("is-live");
       closeBtn.classList.add("is-visible");
@@ -633,7 +658,7 @@
     }).then(function () {
       if (pageOverlay !== overlay) return;
       uiState = "open";
-      built.heading.focus({ preventScroll: true });
+      if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) built.heading.focus({ preventScroll: true });
     });
   }
 
@@ -648,10 +673,11 @@
       openCard = null;
       pageOpen = false;
       overlay.remove();
+      document.body.classList.remove("page-open");
       if (pageBackdrop) { pageBackdrop.remove(); pageBackdrop = null; }
       if (pageCloseBtn) { pageCloseBtn.remove(); pageCloseBtn = null; }
       uiState = "idle";
-      if (card && card.isConnected) card.focus({ preventScroll: true });
+      if (card && card.isConnected && window.matchMedia("(hover: hover) and (pointer: fine)").matches) card.focus({ preventScroll: true });
     }
     if (pageBackdrop) pageBackdrop.style.opacity = "0";
     if (pageCloseBtn) pageCloseBtn.classList.remove("is-visible");
@@ -723,6 +749,16 @@
     var dt = Math.max(0, Math.min((now - lastFrame) / 1000, 1 / 30));
     lastFrame = now;
     var dtms = dt > 0 ? dt * 1000 : 16.667;
+
+    /* While the case study is open, the stack behind it is hidden.
+       Park the render loop. Rewriting every card transform each frame
+       competes with the sheet scroll on mobile and drops frames. */
+    if (pageOverlay) {
+      progress = goal;
+      velocity = 0;
+      requestAnimationFrame(frame);
+      return;
+    }
 
     var prevProgress = progress;
 
