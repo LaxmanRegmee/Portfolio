@@ -1136,7 +1136,12 @@
         velocity = 0;
       }
     }
-    if (travelResolve && progress === goal) {
+    /* Resolve card travel at visual arrival, not at the exact spring
+       snap. The strict snap added a dead tail of about 0.5s where the
+       card already looked at the front but flip/open had not started. */
+    if (travelResolve && Math.abs(progress - goal) < 0.03 && Math.abs(velocity) < 0.25) {
+      progress = goal;
+      velocity = 0;
       var travelDone = travelResolve;
       travelResolve = null;
       travelDone();
