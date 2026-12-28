@@ -537,7 +537,7 @@
     flippingToBack = toBack;
     uiState = toBack ? "flipping" : "unflipping";
     card.classList.toggle("flipped", toBack);
-    var chain = sleep(210).then(function () {
+    var chain = sleep(170).then(function () {
       if (token !== animToken) return;
       flippingCard = null;
       flippedCard = toBack ? card : null;
@@ -878,23 +878,28 @@
       overlay.style.opacity = "0";
       return wait(150).then(function () { if (closeToken === animToken) finishClose(); });
     }
-    /* Fade the text out over 100ms, scroll to the top, then shrink
-       the same overlay back to the card rectangle over 350ms. */
+    /* Fade the text out over 160ms, scroll to the top, then shrink
+       the same overlay back to the card rectangle over 550ms.
+       The slower shrink is inline so opening stays at 350ms. */
     overlay.classList.remove("is-live");
     overlay.classList.add("is-closing");
-    return wait(100).then(function () {
+    return wait(160).then(function () {
       if (closeToken !== animToken) return;
       overlay.scrollTop = 0;
       var rect = card.getBoundingClientRect();
       overlay.classList.remove("is-expanded");
+      overlay.style.transition = "top 0.55s cubic-bezier(0.16, 1, 0.3, 1), left 0.55s cubic-bezier(0.16, 1, 0.3, 1), width 0.55s cubic-bezier(0.16, 1, 0.3, 1), height 0.55s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.55s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.08s ease";
       overlay.style.left = rect.left + "px";
       overlay.style.top = rect.top + "px";
       overlay.style.width = rect.width + "px";
       overlay.style.height = rect.height + "px";
       overlay.style.borderRadius = "16px";
       overlay.style.boxShadow = "0 0 0 rgba(0, 0, 0, 0)";
-      if (hero) hero.style.height = rect.height + "px";
-      return wait(350);
+      if (hero) {
+        hero.style.transition = "height 0.55s cubic-bezier(0.16, 1, 0.3, 1)";
+        hero.style.height = rect.height + "px";
+      }
+      return wait(550);
     }).then(function () { if (closeToken === animToken) finishClose(); });
   }
 
@@ -917,6 +922,9 @@
       return;
     }
     var finalRect = heroFinalRect();
+    /* Drop the slow close transitions. Re-expansion uses the base timing. */
+    overlay.style.transition = "";
+    if (hero) hero.style.transition = "";
     overlay.classList.add("is-expanded");
     overlay.style.left = finalRect.left + "px";
     overlay.style.top = finalRect.top + "px";
