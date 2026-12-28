@@ -117,6 +117,7 @@
   var cardW = 372, cardH = 252, y0 = 500;
 
   var resizeQueued = false;
+  var stableMobileW = 0, stableMobileH = 0;
   function resize() {
     var vw = window.innerWidth;
     vh = window.innerHeight;
@@ -132,9 +133,18 @@
     var isMobile = vw <= 640;
     var baseCardW = 372, baseCardH = 252, baseRadius = 16;
     if (isMobile) {
-      /* Width-based scale from the 402 px Figma frame. The old
-         min(width, height) scale shrank cards on short viewports. */
-      u = vw / 402;
+      /* Fit the whole 402 x 872 Figma frame inside the viewport.
+         Width-only scale made cards overflow on short screens.
+         Use the stable small-viewport height (svh behavior): the
+         smallest layout height seen at this width, so cards do not
+         resize when mobile browser chrome shows or hides. */
+      var layoutH = vh;
+      if (window.visualViewport && window.visualViewport.scale > 0) {
+        layoutH = Math.round(window.visualViewport.height * window.visualViewport.scale) || vh;
+      }
+      if (stableMobileW !== vw) { stableMobileW = vw; stableMobileH = layoutH; }
+      stableMobileH = Math.min(stableMobileH, layoutH);
+      u = Math.min(vw / 402, stableMobileH / 872);
       baseCardW = 370;
       baseCardH = 252.27;
       baseRadius = 16.818;
@@ -162,12 +172,16 @@
        mobile tabs about 12px. The pill follows the fixed size. */
     positionTabPill();
   }
-  /* Coalesce resize bursts (URL bar, rotation) into one per frame. */
-  window.addEventListener("resize", function () {
+  /* Coalesce resize bursts (URL bar, rotation) into one per frame.
+     visualViewport covers mobile browser chrome changes that do
+     not always fire a window resize. */
+  function queueResize() {
     if (resizeQueued) return;
     resizeQueued = true;
     requestAnimationFrame(function () { resizeQueued = false; resize(); });
-  });
+  }
+  window.addEventListener("resize", queueResize);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", queueResize);
   resize();
 
   function topAt(d) {

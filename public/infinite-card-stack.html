@@ -13,7 +13,10 @@
   body {
     margin: 0;
     overflow: hidden;
+    /* svh is stable when mobile browser chrome shows or hides.
+       dvh is the fallback for older browsers. */
     height: 100dvh;
+    height: 100svh;
     background: #f1ece5;
     font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     -webkit-user-select: none;
