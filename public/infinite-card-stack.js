@@ -109,7 +109,10 @@
     }
   });
 
-  /* Reference geometry: 406 x 872 viewport, scaled proportionally. */
+  /* Reference geometry: 406 x 872 viewport, scaled proportionally.
+     Mobile uses the Figma mobile frame instead: 402 px wide, front
+     card 370 x 252.27 px, radius 16.818 px, front card top at 500 px.
+     Depth cards scale by 0.9, 0.8, 0.7, 0.6, 0.5 (see topAt). */
   var u = 1, vh = 872;
   var cardW = 372, cardH = 252, y0 = 500;
 
@@ -126,20 +129,34 @@
       }
       return;
     }
-    u = Math.min(vw / 406, vh / 872);
-    cardW = 372 * u;
-    cardH = 252 * u;
+    var isMobile = vw <= 640;
+    var baseCardW = 372, baseCardH = 252, baseRadius = 16;
+    if (isMobile) {
+      /* Width-based scale from the 402 px Figma frame. The old
+         min(width, height) scale shrank cards on short viewports. */
+      u = vw / 402;
+      baseCardW = 370;
+      baseCardH = 252.27;
+      baseRadius = 16.818;
+    } else {
+      u = Math.min(vw / 406, vh / 872);
+    }
+    cardW = baseCardW * u;
+    cardH = baseCardH * u;
     y0 = 500 * u;
     for (var i = 0; i < cards.length; i++) {
       cards[i].style.width = cardW + "px";
       cards[i].style.height = cardH + "px";
       cards[i].style.marginLeft = (-cardW / 2) + "px";
-      cards[i].style.borderRadius = (16 * u) + "px";
+      cards[i].style.borderRadius = (baseRadius * u) + "px";
     }
     logo.style.width = (97 * u) + "px";
     logo.style.height = (78 * u) + "px";
     logoWrap.style.top = ((36 - 39) * u) + "px";
-    nav.style.top = (825 * u) + "px";
+    var navTop = 825 * u;
+    /* Keep the nav on screen on short mobile viewports. */
+    if (isMobile) navTop = Math.min(navTop, Math.max(0, vh - 49 * u));
+    nav.style.top = navTop + "px";
     /* Nav text size stays at the desktop CSS size (13px, gap 28px)
        at every viewport. Do not scale it with u: that made the
        mobile tabs about 12px. The pill follows the fixed size. */
