@@ -1,0 +1,898 @@
+
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var nav = document.getElementById("nav");
+  var pill = document.getElementById("navPill");
+  var logoWrap = document.getElementById("logoWrap");
+  var logo = document.getElementById("logo");
+  var smearMap = document.getElementById("smearMap");
+  /* Repeat short categories to at least 9 cards so the loop has no gaps. */
+  ["projects", "info", "chat"].forEach(function (tab) {
+    var group = Array.prototype.slice.call(stage.querySelectorAll('.card[data-tab="' + tab + '"]'));
+    var need = group.length;
+    while (need < 9 && group.length) {
+      group.forEach(function (src) {
+        var clone = src.cloneNode(true);
+        clone.dataset.clone = "1";
+        stage.appendChild(clone);
+        need++;
+      });
+    }
+  });
+  var cards = Array.prototype.slice.call(document.querySelectorAll(".card"));
+  var tabPill = document.getElementById("tabPill");
+  var tabButtons = Array.prototype.slice.call(document.querySelectorAll("#nav button"));
+  var activeTab = "projects";
+  var list = cards.filter(function (c) { return c.dataset.tab === activeTab; });
+  var N = list.length;
+
+  function positionTabPill() {
+    var btn = null;
+    for (var i = 0; i < tabButtons.length; i++) {
+      if (tabButtons[i].dataset.tab === activeTab) btn = tabButtons[i];
+    }
+    if (!btn) return;
+    var padX = 18 * u;
+    tabPill.style.width = (btn.offsetWidth + padX * 2) + "px";
+    tabPill.style.transform = "translateX(" + (btn.offsetLeft - padX) + "px)";
+  }
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  /* The .app.reduce CSS rules need the reduce class on the .app element. */
+  function syncReducedClass() {
+    document.body.classList.toggle("reduce", reduced.matches);
+  }
+  syncReducedClass();
+  if (reduced.addEventListener) reduced.addEventListener("change", syncReducedClass);
+
+  /* Wrap each card's artwork as a flip front face; build the back face. */
+  function cardMeta(card) {
+    var title = card.dataset.title || "";
+    if (!title) { var big = card.querySelector(".big"); if (big) title = big.innerText.trim().split("\n")[0]; }
+    if (!title) { var img = card.querySelector("img[alt]"); if (img) title = img.getAttribute("alt"); }
+    if (!title) { var lab = card.querySelector(".art-label"); if (lab) title = lab.textContent.trim(); }
+    var desc = card.dataset.desc || "";
+    if (!desc) { var small = card.querySelector(".small"); if (small) desc = small.innerText.trim(); }
+    return {
+      title: title || "lxmn",
+      desc: desc,
+      year: card.dataset.year || card.dataset.tab.toUpperCase(),
+      kind: card.dataset.kind || "",
+      reveal: card.dataset.reveal || "flip"
+    };
+  }
+  cards.forEach(function (card) {
+    var meta = cardMeta(card);
+    if (!card.dataset.reveal) card.dataset.reveal = meta.reveal;
+    /* Reference DOM: data-type and data-card-id="card-<type>-<slug>". */
+    var cardType = card.dataset.tab === "chat" ? "writing" :
+      card.dataset.tab === "info" ? "info" :
+      meta.reveal === "page" ? "case" :
+      card.querySelector("img.media") ? "snapshot" : "project";
+    var slug = meta.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "lxmn";
+    card.dataset.type = cardType;
+    card.dataset.cardId = "card-" + cardType + "-" + slug;
+    /* Reference DOM: data-rich / data-opens mark cards that open a detail page. */
+    var rich = meta.reveal === "page";
+    card.dataset.rich = rich ? "true" : "false";
+    if (rich) card.dataset.opens = slug;
+    var lift = document.createElement("div"); lift.className = "lift";
+    var inner = document.createElement("div"); inner.className = "inner";
+    var front = document.createElement("div"); front.className = "face front";
+    while (card.firstChild) front.appendChild(card.firstChild);
+    var back = document.createElement("div"); back.className = "face back";
+    back.style.background = card.dataset.back || (card.dataset.tab === "chat" ? "#171512" : card.dataset.tab === "info" ? "#f7f2e9" : "#141414");
+    back.style.color = card.dataset.ink || (card.dataset.tab === "chat" ? "#f7f5f0" : card.dataset.tab === "info" ? "#141414" : "#ffffff");
+    var y = document.createElement("div"); y.className = "back-year";
+    y.textContent = meta.year + (meta.kind ? " · " + meta.kind : "");
+    var mid = document.createElement("div");
+    var t = document.createElement("div"); t.className = "back-title"; t.textContent = meta.title;
+    mid.appendChild(t);
+    if (meta.desc) { var d = document.createElement("div"); d.className = "back-desc"; d.textContent = meta.desc; mid.appendChild(d); }
+    var f = document.createElement("div"); f.className = "back-foot"; f.textContent = "lxmn — " + card.dataset.tab;
+    back.appendChild(y); back.appendChild(mid); back.appendChild(f);
+    inner.appendChild(front); inner.appendChild(back); lift.appendChild(inner); card.appendChild(lift);
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-label", rich ? "Open " + meta.title : meta.title + ", show details");
+    card.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activateCard(card); }
+    });
+  });
+  cards.forEach(function (card) {
+    if (card.dataset.clone) {
+      card.tabIndex = -1;
+      card.removeAttribute("role");
+      card.setAttribute("aria-hidden", "true");
+    }
+  });
+
+  /* Reference geometry: 406 x 872 viewport, scaled proportionally. */
+  var u = 1, vh = 872;
+  var cardW = 372, cardH = 252, y0 = 500;
+
+  function resize() {
+    var vw = window.innerWidth;
+    vh = window.innerHeight;
+    u = Math.min(vw / 406, vh / 872);
+    cardW = 372 * u;
+    cardH = 252 * u;
+    y0 = 500 * u;
+    for (var i = 0; i < cards.length; i++) {
+      cards[i].style.width = cardW + "px";
+      cards[i].style.height = cardH + "px";
+      cards[i].style.marginLeft = (-cardW / 2) + "px";
+      cards[i].style.borderRadius = (16 * u) + "px";
+    }
+    logo.style.width = (97 * u) + "px";
+    logo.style.height = (78 * u) + "px";
+    logoWrap.style.top = ((36 - 39) * u) + "px";
+    nav.style.top = (825 * u) + "px";
+    nav.style.fontSize = (13 * u) + "px";
+    nav.style.gap = (28 * u) + "px";
+    positionTabPill();
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  function topAt(d) {
+    return y0 - (cardH / 20) * d * (11 - d);
+  }
+  function wrapDepth(raw) {
+    return (((raw + 2) % N) + N) % N - 2;
+  }
+  function clamp01(x) {
+    return x < 0 ? 0 : x > 1 ? 1 : x;
+  }
+
+  var PX_PER_CARD = 100, OMEGA = 8, MIN_DELTA = 4;
+  var progress = 0, velocity = 0, goal = 0;   /* goal is always a whole number */
+  var acc = 0, base = 0;
+  var lastInput = performance.now();
+  var lastFrame = performance.now();
+  var travelResolve = null;
+
+  var dragging = false;
+  var downCard = null, downX = 0, downY = 0, downT = 0;
+  var lastY = 0;
+  var dragAcc = 0, dragBase = 0;
+  var lastSmearStep = 0;
+
+  var v = 0;         /* smoothed normalised scroll speed 0..1 */
+  var m = 0;         /* 1 while moving, 0 at rest */
+
+  /* Idle auto-advance: after 4000ms with no interaction, goal moves
+     by -1. The hold between steps is 1500ms. The spring in frame()
+     moves progress; idle input only changes goal. */
+  var idleHoldUntil = 0;
+  var idleHiddenAt = 0;
+
+  function stopIdle() {
+    /* Idle advance only changes goal. No animation exists to stop. */
+  }
+  function noteInteraction() {
+    stopIdle();
+    lastInput = performance.now();
+  }
+  function canIdle(now) {
+    return !reduced.matches && !document.hidden &&
+      uiState === "idle" && !flippedCard && !pageOverlay &&
+      !switchAnim && !dragging &&
+      now >= idleHoldUntil && now - lastInput >= 4000 &&
+      Math.abs(progress - goal) < 0.001 &&
+      Math.abs(velocity) < 0.01;
+  }
+
+  /* Wheel input only changes goal. Frame() is the only code that
+     changes progress. No timer, step cap, or momentum filter runs. */
+  window.addEventListener("wheel", function (e) {
+    if (pageOpen) return;
+    if (e.ctrlKey || pageOverlay || switchAnim || uiState === "flipped") return;
+    e.preventDefault();
+    var unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+    var dy = e.deltaY * unit;
+    if (Math.abs(dy) < MIN_DELTA) return;
+    var now = performance.now();
+    if (now - lastInput > 150 || dy * acc < 0) { acc = 0; base = goal; }
+    lastInput = now;
+    acc += dy;
+    var steps = Math.sign(acc) * Math.round(Math.abs(acc) / PX_PER_CARD);
+    goal = base + steps;
+  }, { passive: false });
+
+  stage.addEventListener("pointerdown", function (e) {
+    downCard = e.target && e.target.closest ? e.target.closest(".card") : null;
+    downX = e.clientX; downY = e.clientY; downT = performance.now();
+    if (pageOverlay || switchAnim || isBusy() || uiState === "flipped") return;
+    dragging = true;
+    lastY = e.clientY;
+    dragAcc = 0; dragBase = goal;
+    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+    lastInput = performance.now();
+  });
+
+  stage.addEventListener("pointermove", function (e) {
+    if (!dragging) return;
+    var dy = e.clientY - lastY;
+    lastY = e.clientY;
+    /* Touch drag only changes goal, by whole cards. */
+    dragAcc += -dy;
+    goal = dragBase + Math.sign(dragAcc) * Math.round(Math.abs(dragAcc) / PX_PER_CARD);
+    lastInput = performance.now();
+  });
+
+  function endDrag() {
+    if (!dragging) return;
+    dragging = false;
+    dragAcc = 0;
+    lastInput = performance.now();
+  }
+  stage.addEventListener("pointerup", function (e) {
+    var c = downCard; downCard = null;
+    endDrag();
+    if (!c || pageOverlay) return;
+    var dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+    if (dist < 8 && performance.now() - downT < 600) {
+      activateCard(c);
+    }
+  });
+  stage.addEventListener("pointercancel", function () { downCard = null; endDrag(); });
+
+  /* Any real interaction resets the idle clock. Mouse movement alone does not. */
+  window.addEventListener("pointerdown", noteInteraction, { passive: true });
+  window.addEventListener("keydown", noteInteraction);
+  document.addEventListener("touchstart", noteInteraction, { passive: true });
+
+  /* Pause while the tab is hidden. Shift the step start, the hold end and
+     the idle clock by the hidden time, so no missed steps play on return. */
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      idleHiddenAt = performance.now();
+      return;
+    }
+    if (!idleHiddenAt) return;
+    var delta = performance.now() - idleHiddenAt;
+    idleHiddenAt = 0;
+    idleHoldUntil += delta;
+    lastInput += delta;
+    lastFrame = performance.now();
+  });
+
+  /* Tab switch handoff: pill slides, old stack leaves as a group,
+     a brief empty moment, then the new stack enters back to front. */
+  var switchToken = 0;
+  var switchAnim = null;
+  function applyTabVisibility() {
+    list = cards.filter(function (c) { return c.dataset.tab === activeTab; });
+    N = list.length;
+    document.body.dataset.filter = activeTab === "chat" ? "writing" : activeTab;
+    for (var i = 0; i < cards.length; i++) {
+      cards[i].style.display = list.indexOf(cards[i]) >= 0 ? "" : "none";
+    }
+  }
+  function setTab(tab) {
+    if (tab === activeTab) return;
+    if (isBusy() || pageOverlay || switchAnim) return;
+    stopIdle();
+    if (flippedCard) { flippedCard.classList.remove("flipped"); flippedCard = null; uiState = "idle"; }
+    activeTab = tab;
+    for (var i = 0; i < tabButtons.length; i++) {
+      tabButtons[i].setAttribute(
+        "aria-pressed",
+        tabButtons[i].dataset.tab === tab ? "true" : "false"
+      );
+    }
+    positionTabPill();
+    var token = ++switchToken;
+    dragging = false;
+    var leaveMs = reduced.matches ? 0 : 350;
+    var gapMs = reduced.matches ? 0 : 50;
+    var enterMs = reduced.matches ? 0 : 430;
+    switchAnim = {
+      phase: "leaving",
+      start: performance.now(),
+      front0: ((Math.round(progress) % N) + N) % N,
+      enterStart: 0
+    };
+    setTimeout(function () {
+      if (token !== switchToken || !switchAnim) return;
+      applyTabVisibility();
+      /* Show the first card of the new tab. Goal stays a whole number. */
+      goal = Math.round(goal / N) * N;
+      v = 0;
+      for (var j = 0; j < list.length; j++) {
+        list[j].style.opacity = "0";
+        list[j].style.visibility = "hidden";
+        list[j].style.filter = "";
+      }
+      switchAnim.phase = "entering";
+      switchAnim.enterStart = performance.now() + gapMs;
+    }, leaveMs);
+    setTimeout(function () {
+      if (token !== switchToken) return;
+      switchAnim = null;
+      for (var k = 0; k < list.length; k++) list[k].style.filter = "";
+    }, leaveMs + gapMs + enterMs);
+  }
+  for (var b = 0; b < tabButtons.length; b++) {
+    (function (btn) {
+      btn.addEventListener("click", function () { setTab(btn.dataset.tab); });
+    })(tabButtons[b]);
+  }
+  applyTabVisibility();
+
+  /* First load and refresh use the same back-to-front entrance as a tab switch. */
+  switchAnim = {
+    phase: "entering",
+    start: performance.now(),
+    front0: 0,
+    enterStart: performance.now() + (reduced.matches ? 0 : 60)
+  };
+  setTimeout(function () {
+    switchAnim = null;
+    for (var li = 0; li < list.length; li++) list[li].style.filter = "";
+  }, reduced.matches ? 0 : 490);
+
+  /* Logo blur effect is off. */
+  var proxBlur = 0;
+  logo.style.filter = "none";
+
+  /* State machine: idle -> travelling -> flipped/opening -> open/flipped -> closing -> idle. */
+  var uiState = "idle";
+  var flippedCard = null;
+  var openCard = null;
+  var pageOverlay = null;
+  var pageOpen = false;
+
+  function dur(ms) { return reduced.matches ? 0 : ms; }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, dur(ms)); }); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function isBusy() {
+    return uiState === "travelling" || uiState === "opening" || uiState === "flipping" ||
+      uiState === "unflipping" || uiState === "closing";
+  }
+  function frontIndex() { return ((Math.round(progress) % N) + N) % N; }
+
+  /* A card click only changes goal, by whole cards. Frame() resolves
+     the travel promise when the spring settles exactly on goal.
+     The clicked card comes through the stack like a queue: goal moves
+     by the card's wrapped depth, so the cards ahead of it drop down
+     (negative depth) and the clicked card advances to the front
+     instead of the whole stack scrolling the long way upward. */
+  function travelTo(card) {
+    return new Promise(function (resolve) {
+      var idx = list.indexOf(card);
+      if (idx < 0) { resolve(); return; }
+      var cur = Math.round(progress);
+      var depth = wrapDepth(cur - idx);
+      if (depth === 0) { resolve(); return; }
+      stopIdle();
+      uiState = "travelling";
+      dragging = false;
+      goal = cur - depth;
+      travelResolve = resolve;
+    });
+  }
+
+  function flipTo(card, toBack) {
+    stopIdle();
+    uiState = toBack ? "flipping" : "unflipping";
+    card.classList.toggle("flipped", toBack);
+    return sleep(210).then(function () {
+      flippedCard = toBack ? card : null;
+      uiState = toBack ? "flipped" : "idle";
+    });
+  }
+
+  function heroArtwork(card) {
+    var src = card.querySelector(".face.front");
+    if (!src) return null;
+    var clone = src.cloneNode(true);
+    clone.classList.remove("face", "front");
+    clone.setAttribute("aria-hidden", "true");
+    return clone;
+  }
+
+  function buildSheet(card, meta) {
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+    function figSingle(src, alt, cls) {
+      var f = el("div", cls);
+      var img = document.createElement("img");
+      img.src = src; img.alt = alt; img.loading = "lazy";
+      f.appendChild(img);
+      return f;
+    }
+    function figRow(items, cls) {
+      var row = el("div", cls);
+      items.forEach(function (it) {
+        var f = document.createElement("figure");
+        f.style.aspectRatio = it.ratio;
+        var img = document.createElement("img");
+        img.src = it.src; img.alt = it.alt; img.loading = "lazy";
+        f.appendChild(img);
+        row.appendChild(f);
+      });
+      return row;
+    }
+    function figFooter(pairs, credit) {
+      var footer = el("div", "sheet-footer");
+      var dl = el("dl", "sheet-meta");
+      pairs.forEach(function (pair) {
+        var wrap = document.createElement("div");
+        wrap.appendChild(el("dt", null, pair[0]));
+        if (pair[2]) {
+          var dd = el("dd", "sheet-meta-link");
+          dd.appendChild(el("span", null, pair[1]));
+          var ext = document.createElement("img");
+          ext.src = "figma/case/external.svg"; ext.alt = "";
+          dd.appendChild(ext);
+          wrap.appendChild(dd);
+        } else {
+          wrap.appendChild(el("dd", null, pair[1]));
+        }
+        dl.appendChild(wrap);
+      });
+      footer.appendChild(dl);
+      footer.appendChild(el("div", "sheet-credits-title", "Credits"));
+      footer.appendChild(el("div", "sheet-foot", credit));
+      return footer;
+    }
+    var inner = el("div", "page-sheet-inner");
+    var header = el("div", "sheet-header");
+    var h1 = el("h1", null, meta.title); h1.tabIndex = -1;
+    header.appendChild(h1);
+    var isPlease = meta.title === "Please";
+    if (isPlease) {
+      h1.textContent = "Please AI";
+      header.appendChild(el("p", "sheet-lead", "Please AI is a consumer planning app that uses AI to help people organize, decide and act."));
+    } else if (meta.desc) {
+      header.appendChild(el("p", "sheet-lead", meta.desc));
+    }
+    inner.appendChild(header);
+    if (isPlease) {
+      /* Exact detail design from Figma node 122:960. */
+      inner.appendChild(el("p", "sheet-body-text", "I led the Please brand from foundation through launch and into the core product. The job was to give an early AI product a clear, expressive identity and carry it all the way into the app, at startup speed."));
+      inner.appendChild(figSingle("figma/case/please-app-hand.png", "The Please app on a phone in hand, next to the Please wordmark", "sheet-figure"));
+      inner.appendChild(figSingle("figma/case/please-icon-set.png", "The Please icon set", "sheet-figure next"));
+      inner.appendChild(el("p", "sheet-statement", "The identity covers logo, type, color and iconography, and it had to feel confident and human everywhere from an app icon to a launch site."));
+      inner.appendChild(figRow([
+        { src: "figma/case/please-app-icon.png", alt: "The Please app icon", ratio: "466.453 / 566.703" },
+        { src: "figma/case/please-helper.png", alt: "The Please helper character in motion", ratio: "319.547 / 566.703" }
+      ], "sheet-figure-row row-first"));
+      inner.appendChild(figSingle("figma/case/please-logotype.png", "The Please logotype", "sheet-figure next"));
+      inner.appendChild(figRow([
+        { src: "figma/case/please-logotype-use.png", alt: "The Please logotype in use", ratio: "392 / 477.453" },
+        { src: "figma/case/please-brand-tiles.png", alt: "Brand tiles", ratio: "392 / 477.453" }
+      ], "sheet-figure-row row-tight"));
+      inner.appendChild(figSingle("figma/case/please-website.png", "The Please website in motion", "sheet-figure next"));
+      inner.appendChild(el("p", "sheet-statement", "In the app, brand and UX were one set of decisions. Hierarchy, interaction patterns and motion all work toward the same thing: helping people feel sure of a plan."));
+      inner.appendChild(figRow([
+        { src: "figma/case/please-ask.png", alt: "The Ask Please button", ratio: "253.391 / 481.078" },
+        { src: "figma/case/please-enhance.png", alt: "The enhance interaction in motion", ratio: "253.203 / 481.078" },
+        { src: "figma/case/please-subscription.png", alt: "The subscription screen", ratio: "253.391 / 481.078" }
+      ], "sheet-figure-row row-first"));
+      inner.appendChild(figRow([
+        { src: "figma/case/please-onboarding.png", alt: "The onboarding flow in motion", ratio: "386.922 / 483.641" },
+        { src: "figma/case/please-first-home.png", alt: "The first-time home screen", ratio: "397.078 / 483.641" }
+      ], "sheet-figure-row row-tight"));
+      inner.appendChild(figFooter([
+        ["Client", "Please Platforms"],
+        ["Service", "Product Design, Branding"],
+        ["Vertical", "Consumer AI"],
+        ["Year", "2026"],
+        ["Website", "Rebuilt in code", true]
+      ], "Brandee Busch, Brand Design"));
+    } else {
+      inner.appendChild(el("p", "sheet-body-text", card.dataset.overview || (meta.desc + " The piece is explored here as a full page, so the artwork leads and the supporting notes follow below it.")));
+      var figure = el("div", "sheet-figure");
+      var figureArt = heroArtwork(card);
+      if (figureArt) figure.appendChild(figureArt);
+      inner.appendChild(figure);
+      inner.appendChild(el("p", "sheet-statement", card.dataset.outcome || "Shipped as part of the lxmn stack — one object among many, brought to the front when selected."));
+      inner.appendChild(figFooter([["Type", meta.kind || "Project"], ["Year", meta.year]], "Press ✕ or Esc to return to the stack."));
+    }
+    return { inner: inner, heading: h1 };
+  }
+
+  /* Page transition: one fixed overlay expands from the card rectangle
+     to the old centered detail framing. Only top/left/width/height
+     animate on the overlay, so the artwork keeps its aspect ratio
+     (object-fit: cover). The artwork area grows to the old hero height.
+     The white sheet fills the rest. A backdrop fades in behind it.
+     A real <video> node is moved into the overlay and back, so playback
+     continues from the same time instead of restarting from a clone. */
+  function heroFinalRect() {
+    var mobile = window.innerWidth <= 640;
+    var w = mobile ? window.innerWidth : Math.min(1000, window.innerWidth - 128);
+    var top = mobile ? 35 : 24;
+    var heroH = mobile ? w * 273.859 / 402 : w * 9 / 16;
+    return { left: (window.innerWidth - w) / 2, top: top, width: w, heroHeight: heroH, height: window.innerHeight - top };
+  }
+  var movedVideo = null;
+  var pageBackdrop = null;
+  var pageCloseBtn = null;
+  function restoreVideo() {
+    if (!movedVideo) return;
+    var saved = movedVideo;
+    movedVideo = null;
+    if (!saved.parent) return;
+    if (saved.next && saved.next.parentNode === saved.parent) {
+      saved.parent.insertBefore(saved.el, saved.next);
+    } else {
+      saved.parent.appendChild(saved.el);
+    }
+  }
+
+  function openPage(card) {
+    stopIdle();
+    uiState = "opening";
+    openCard = card;
+    pageOpen = true;
+    var startT = performance.now();
+    var meta = cardMeta(card);
+    var rect = card.getBoundingClientRect();
+    var finalRect = heroFinalRect();
+    var overlay = document.createElement("div");
+    overlay.className = "page-overlay";
+    function makeHeroArt() {
+      if (meta.title === "Please") {
+        var img = document.createElement("img");
+        img.className = "media"; img.src = "figma/case/please-hero.png"; img.alt = "Please AI";
+        return img;
+      }
+      return heroArtwork(card);
+    }
+    var hero = document.createElement("div"); hero.className = "page-hero";
+    var video = card.querySelector(".face.front video") || card.querySelector("video");
+    if (video) {
+      movedVideo = { el: video, parent: video.parentNode, next: video.nextSibling };
+      hero.appendChild(video);
+    } else {
+      var art = makeHeroArt();
+      if (art) hero.appendChild(art);
+    }
+    var sheet = document.createElement("div"); sheet.className = "page-sheet";
+    var built = buildSheet(card, meta);
+    sheet.appendChild(built.inner);
+    var closeBtn = document.createElement("button");
+    closeBtn.type = "button"; closeBtn.className = "page-close-btn";
+    var closeImg = document.createElement("img");
+    closeImg.src = "figma/case/close.svg"; closeImg.alt = "";
+    closeBtn.appendChild(closeImg);
+    closeBtn.setAttribute("aria-label", "Close " + meta.title);
+    closeBtn.addEventListener("click", function () { closePage(); });
+    /* The button lives outside the scrolling overlay. CSS fixes it
+       at the top right of the detail frame. */
+    overlay.appendChild(hero);
+    overlay.appendChild(sheet);
+    /* Start exactly on the card rectangle, with a 16px radius. */
+    overlay.style.left = rect.left + "px";
+    overlay.style.top = rect.top + "px";
+    overlay.style.width = rect.width + "px";
+    overlay.style.height = rect.height + "px";
+    overlay.style.borderRadius = "16px";
+    overlay.style.boxShadow = "0 0 0 rgba(0, 0, 0, 0)";
+    hero.style.height = rect.height + "px";
+    var backdrop = document.createElement("div");
+    backdrop.className = "page-backdrop";
+    backdrop.style.opacity = "0";
+    document.body.appendChild(backdrop);
+    document.body.appendChild(overlay);
+    document.body.appendChild(closeBtn);
+    pageBackdrop = backdrop;
+    pageCloseBtn = closeBtn;
+    pageOverlay = overlay;
+    /* Hide the original card. The render loop keeps it hidden while
+       openCard is set. */
+    card.style.visibility = "hidden";
+    if (reduced.matches) {
+      /* Reduced motion: a 150ms fade replaces the expansion. */
+      overlay.style.left = finalRect.left + "px";
+      overlay.style.top = finalRect.top + "px";
+      overlay.style.width = finalRect.width + "px";
+      overlay.style.height = finalRect.height + "px";
+      overlay.style.borderRadius = "30px 30px 0 0";
+      overlay.style.boxShadow = "0 20px 60px rgba(0, 0, 0, .2)";
+      overlay.style.opacity = "0";
+      hero.style.height = finalRect.heroHeight + "px";
+      overlay.classList.add("is-reduced");
+      overlay.classList.add("is-live");
+      closeBtn.classList.add("is-visible");
+      void overlay.offsetWidth;
+      overlay.style.opacity = "1";
+      backdrop.style.opacity = "1";
+      return wait(150).then(function () {
+        if (pageOverlay !== overlay) return;
+        uiState = "open";
+        built.heading.focus({ preventScroll: true });
+      });
+    }
+    void overlay.offsetWidth;
+    overlay.classList.add("is-expanded");
+    overlay.style.left = finalRect.left + "px";
+    overlay.style.top = finalRect.top + "px";
+    overlay.style.width = finalRect.width + "px";
+    overlay.style.height = finalRect.height + "px";
+    overlay.style.borderRadius = "30px 30px 0 0";
+    /* Shadow fades in over 80ms (see the overlay transition in CSS). */
+    overlay.style.boxShadow = "0 20px 60px rgba(0, 0, 0, .2)";
+    hero.style.height = finalRect.heroHeight + "px";
+    backdrop.style.opacity = "1";
+    /* At 600ms after the click, fade in all text over 300ms. */
+    return wait(Math.max(0, 600 - (performance.now() - startT))).then(function () {
+      if (pageOverlay !== overlay) return;
+      overlay.classList.add("is-live");
+      closeBtn.classList.add("is-visible");
+      return wait(300);
+    }).then(function () {
+      if (pageOverlay !== overlay) return;
+      uiState = "open";
+      built.heading.focus({ preventScroll: true });
+    });
+  }
+
+  function closePage() {
+    if (uiState !== "open" || !pageOverlay) return Promise.resolve();
+    uiState = "closing";
+    var overlay = pageOverlay, card = openCard;
+    var hero = overlay.querySelector(".page-hero");
+    function finishClose() {
+      restoreVideo();
+      if (pageOverlay === overlay) pageOverlay = null;
+      openCard = null;
+      pageOpen = false;
+      overlay.remove();
+      if (pageBackdrop) { pageBackdrop.remove(); pageBackdrop = null; }
+      if (pageCloseBtn) { pageCloseBtn.remove(); pageCloseBtn = null; }
+      uiState = "idle";
+      if (card && card.isConnected) card.focus({ preventScroll: true });
+    }
+    if (pageBackdrop) pageBackdrop.style.opacity = "0";
+    if (pageCloseBtn) pageCloseBtn.classList.remove("is-visible");
+    if (reduced.matches) {
+      overlay.classList.remove("is-live");
+      overlay.style.opacity = "0";
+      return wait(150).then(finishClose);
+    }
+    /* Fade the text out over 100ms, scroll to the top, then shrink
+       the same overlay back to the card rectangle over 350ms. */
+    overlay.classList.remove("is-live");
+    overlay.classList.add("is-closing");
+    return wait(100).then(function () {
+      overlay.scrollTop = 0;
+      var rect = card.getBoundingClientRect();
+      overlay.classList.remove("is-expanded");
+      overlay.style.left = rect.left + "px";
+      overlay.style.top = rect.top + "px";
+      overlay.style.width = rect.width + "px";
+      overlay.style.height = rect.height + "px";
+      overlay.style.borderRadius = "16px";
+      overlay.style.boxShadow = "0 0 0 rgba(0, 0, 0, 0)";
+      if (hero) hero.style.height = rect.height + "px";
+      return wait(350);
+    }).then(finishClose);
+  }
+
+  function activateCard(card) {
+    if (isBusy() || switchAnim || uiState === "open") return Promise.resolve();
+    var chain = Promise.resolve();
+    if (flippedCard) {
+      var was = flippedCard;
+      chain = flipTo(was, false).then(function () {
+        if (card === was) return null;
+        return revealCard(card);
+      });
+      return chain;
+    }
+    return revealCard(card);
+  }
+  function revealCard(card) {
+    if (list.indexOf(card) !== frontIndex()) {
+      return travelTo(card).then(function () { return revealFront(card); });
+    }
+    return revealFront(card);
+  }
+  function revealFront(card) {
+    if (card.dataset.reveal === "page") return openPage(card);
+    return flipTo(card, true);
+  }
+
+  /* Arrow keys only change goal, by one whole card. */
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowRight" &&
+        e.key !== "ArrowUp" && e.key !== "ArrowLeft") return;
+    if (pageOverlay || switchAnim || isBusy() || uiState === "flipped") return;
+    e.preventDefault();
+    goal += (e.key === "ArrowDown" || e.key === "ArrowRight") ? 1 : -1;
+    lastInput = performance.now();
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (uiState === "open") closePage();
+    else if (uiState === "flipped" && flippedCard) flipTo(flippedCard, false);
+  });
+
+  function frame(now) {
+    var dt = Math.max(0, Math.min((now - lastFrame) / 1000, 1 / 30));
+    lastFrame = now;
+    var dtms = dt > 0 ? dt * 1000 : 16.667;
+
+    var prevProgress = progress;
+
+    if (switchAnim) {
+      lastInput = now;
+    }
+    if (canIdle(now)) {
+      goal -= 1;
+      idleHoldUntil = now + 1500;
+    }
+
+    /* This spring is the only code that changes progress. */
+    if (reduced.matches) {
+      progress = goal;
+      velocity = 0;
+    } else {
+      var x = progress - goal;
+      var k = Math.exp(-OMEGA * dt);
+      var t = (velocity + OMEGA * x) * dt;
+      velocity = (velocity - OMEGA * t) * k;
+      progress = goal + (x + t) * k;
+      if (Math.abs(progress - goal) < 0.001 && Math.abs(velocity) < 0.01) {
+        progress = goal;
+        velocity = 0;
+      }
+    }
+    if (travelResolve && progress === goal) {
+      var travelDone = travelResolve;
+      travelResolve = null;
+      travelDone();
+    }
+
+    /* Normalised smoothed speed drives the logo smear. */
+    var speed = Math.abs(progress - prevProgress) / (dtms / 1000); /* cards/sec */
+    var rawV = Math.min(1, speed / 3);
+    var vFactor = 1 - Math.pow(1 - 0.12, dtms / 16.667);
+    v += (rawV - v) * vFactor;
+
+    var moving = Math.abs(velocity) > 0.005 ||
+      Math.abs(goal - progress) > 0.002 || v > 0.01;
+    var mTarget = moving ? 1 : 0;
+    if (reduced.matches) {
+      m = mTarget;
+    } else {
+      m += (mTarget - m) * (1 - Math.exp(-dtms / 110)); /* ~300ms settle */
+      if (Math.abs(mTarget - m) < 0.001) m = mTarget;
+    }
+
+    var depthK = 0.1;
+    var frontIdx = frontIndex();
+
+    for (var i = 0; i < list.length; i++) {
+      var card = list[i];
+      var d = wrapDepth(progress - i);
+      var scale = 1 - depthK * d;
+      var top = topAt(d);
+      if (d < 0) {
+        var refTop = topAt(Math.max(d + 1, -1));
+        top += (vh - refTop) * clamp01(-d); /* slot-based, no (1-m): no rise-then-sink bobbing */
+      }
+      var opacity = d <= 5 ? 1 : d >= 6 ? 0 : 1 - (d - 5);
+      var swY = 0, swBlur = 0, swScale = 1;
+      if (switchAnim && switchAnim.phase === "leaving") {
+        var leaveDur = reduced.matches ? 0 : 350;
+        var et = leaveDur <= 0 ? 1 : Math.min(1, (now - switchAnim.start) / leaveDur);
+        var distFront = (((i - switchAnim.front0) % N) + N) % N;
+        var lt = clamp01(et * 1.4 - distFront * 0.08);
+        lt = lt * lt * (3 - 2 * lt);
+        opacity *= 1 - lt;
+        swY = lt * 42 * u;
+        swBlur = lt * 9 * u;
+        swScale = 1 - 0.05 * lt;
+      } else if (switchAnim && switchAnim.phase === "entering") {
+        var depthDelay = d < 0 ? 5 : Math.min(5, d);
+        var delayMs = reduced.matches ? 0 : (5 - depthDelay) * 50;
+        var lt2 = reduced.matches ? 1 : clamp01((now - switchAnim.enterStart - delayMs) / 120);
+        var ee = 1 - Math.pow(1 - lt2, 3);
+        opacity *= ee;
+        swY = -(1 - ee) * 44 * u;
+        swBlur = (1 - ee) * 9 * u;
+        swScale = 0.96 + 0.04 * ee;
+      }
+      /* Reference style format from the original site DOM:
+         visible cards use translate3d(0px, Ypx, 0px) scale(S), --depth,
+         pointer-events and z-index 15..10; off cards park at
+         translate3d(0px, 180px, 0px) scale(0.425) with z-index 0. */
+      var isOff = opacity <= 0;
+      if (isOff) {
+        card.style.transform = "translate3d(0px, " + Math.round(0.6 * cardH) + "px, 0px) scale(0.425)";
+        card.style.zIndex = "0";
+        card.style.setProperty("--depth", "0.00");
+      } else {
+        card.style.transform =
+          "translate3d(0px, " + Number((top + swY).toFixed(2)) + "px, 0px) scale(" + Number((scale * swScale).toFixed(4)) + ")";
+        card.style.zIndex = String(Math.max(0, Math.round(15 - d)));
+        card.style.setProperty("--depth", (d - Math.round(d)).toFixed(2));
+      }
+      card.style.opacity = opacity;
+      card.style.pointerEvents = isOff ? "none" : "auto";
+      if (switchAnim) {
+        card.style.filter = swBlur > 0.05 ? "blur(" + swBlur.toFixed(2) + "px)" : "";
+      }
+      card.style.visibility = isOff || card === openCard ? "hidden" : "visible";
+      /* Reference class system: off = outside the visible stack,
+         is-front = the current front card. See card-stack.css. */
+      card.classList.toggle("off", isOff);
+      card.classList.toggle("is-front", i === frontIdx);
+    }
+
+    if (frameRecording) {
+      var entry = {
+        t: now,
+        progress: progress,
+        vel: velocity,
+        velocity: velocity,
+        goal: goal,
+        target: goal,
+        cards: list.map(function (card, i) {
+          var d = wrapDepth(progress - i);
+          var scale = 1 - depthK * d;
+          var top = topAt(d);
+          if (d < 0) {
+            var refTop = topAt(Math.max(d + 1, -1));
+            top += (vh - refTop) * clamp01(-d); /* slot-based, no (1-m): no rise-then-sink bobbing */
+          }
+          var opacity = d <= 5 ? 1 : d >= 6 ? 0 : 1 - (d - 5);
+          return { i: i, d: d, scale: scale, top: top, opacity: opacity };
+        })
+      };
+      frameLog.push(entry);
+    }
+
+    pill.style.opacity = m.toFixed(3);
+
+    /* Logo blur and smear effects are off. */
+
+    requestAnimationFrame(frame);
+  }
+  /* Frame recorder for measuring the card curve against a reference animation.
+     Call startFrameLog() / stopFrameLog() from the console, then
+     getFrameLog() to export progress, velocity, goal and per-card depth/scale/top. */
+  var frameLog = [], frameRecording = false;
+  function startFrameLog() { frameLog = []; frameRecording = true; }
+  function stopFrameLog() { frameRecording = false; }
+  function getFrameLog() { return frameLog.slice(); }
+
+  /* Read-only state handle for debugging and tests. */
+  window.__infiniteStack = {
+    get target() { return goal; },
+    get goal() { return goal; },
+    get progress() { return progress; },
+    get vel() { return velocity; },
+    get velocity() { return velocity; },
+    get dragging() { return dragging; },
+    get v() { return v; },
+    get m() { return m; },
+    get activeTab() { return activeTab; },
+    get listLength() { return list.length; },
+    get proxBlur() { return proxBlur; },
+    get uiState() { return uiState; },
+    get flipped() { return !!flippedCard; },
+    get pageOpen() { return !!pageOverlay; },
+    get switching() { return !!switchAnim; },
+    get idle() { return false; },
+    get idleHoldUntil() { return idleHoldUntil; },
+    get switchPhase() { return switchAnim ? switchAnim.phase : null; },
+    startFrameLog: startFrameLog,
+    stopFrameLog: stopFrameLog,
+    getFrameLog: getFrameLog
+  };
+
+  requestAnimationFrame(frame);
+})();
