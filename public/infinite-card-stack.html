@@ -237,11 +237,47 @@
   .page-close-btn:focus-visible { outline: 3px solid #1146ff; outline-offset: 2px; }
   /* After the base rule so the mobile offsets win at equal specificity. */
   @media (max-width: 640px) {
-    .page-close-btn { top: 51px; right: 16px; }
+    /* Figma mobile dialog: 40px close button, 16px from the sheet top. */
+    .page-close-btn { top: 51px; right: 16px; width: 40px; height: 40px; }
+  }
+
+  /* Mobile sheet grabber (Figma 127:1690): 36x5 pill, centered,
+     8px below the sheet top, white at 90% opacity. The button box is
+     larger than the pill for a usable touch target. The 56px gradient
+     scrim (127:1689) sits under it so the pill reads over the hero.
+     The mobile sheet top is fixed at 35px in JS (heroFinalRect). */
+  .page-grabber-scrim, .page-grabber { display: none; }
+  @media (max-width: 640px) {
+    .page-grabber-scrim {
+      display: block;
+      position: fixed; top: 35px; left: 0; right: 0; height: 56px;
+      z-index: 4001; pointer-events: none;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.45), transparent);
+      opacity: 0; transition: opacity 0.15s ease;
+    }
+    .page-grabber {
+      display: block;
+      position: fixed; top: 43px; left: 50%;
+      transform: translateX(-50%);
+      z-index: 4002;
+      width: 64px; height: 24px; padding: 0;
+      border: 0; background: transparent; cursor: grab;
+      touch-action: none;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.15s ease;
+    }
+    .page-grabber.is-dragging { cursor: grabbing; transition: none; }
+    .page-grabber-pill {
+      display: block; width: 36px; height: 5px; margin: 0 auto;
+      border-radius: 9px; background: rgba(255, 255, 255, 0.9);
+    }
+    .page-grabber-scrim.is-visible, .page-grabber.is-visible { opacity: 1; pointer-events: auto; }
+    .page-grabber-scrim.is-visible { pointer-events: none; }
+    .page-grabber:focus-visible { outline: 3px solid #1146ff; outline-offset: 2px; border-radius: 9px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .inner, .page-overlay, .page-hero, .page-sheet, .page-sheet-inner, .page-close-btn, .page-backdrop { transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+    .inner, .page-overlay, .page-hero, .page-sheet, .page-sheet-inner, .page-close-btn, .page-grabber, .page-backdrop { transition-duration: 0.01ms !important; transition-delay: 0s !important; }
     /* Reduced motion keeps the single 150ms fade on the overlay. */
     .page-overlay.is-reduced { transition-duration: 0.15s !important; }
     .face { transition: none !important; }

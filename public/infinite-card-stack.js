@@ -109,7 +109,10 @@
     }
   });
 
-  /* Reference geometry: 406 x 872 viewport, scaled proportionally. */
+  /* Reference geometry: 406 x 872 viewport, scaled proportionally.
+     Mobile uses the Figma mobile frame instead: 402 px wide, front
+     card 370 x 252.27 px, radius 16.818 px, front card top at 500 px.
+     Depth cards scale by 0.9, 0.8, 0.7, 0.6, 0.5 (see topAt). */
   var u = 1, vh = 872;
   var cardW = 372, cardH = 252, y0 = 500;
 
@@ -126,20 +129,34 @@
       }
       return;
     }
-    u = Math.min(vw / 406, vh / 872);
-    cardW = 372 * u;
-    cardH = 252 * u;
+    var isMobile = vw <= 640;
+    var baseCardW = 372, baseCardH = 252, baseRadius = 16;
+    if (isMobile) {
+      /* Width-based scale from the 402 px Figma frame. The old
+         min(width, height) scale shrank cards on short viewports. */
+      u = vw / 402;
+      baseCardW = 370;
+      baseCardH = 252.27;
+      baseRadius = 16.818;
+    } else {
+      u = Math.min(vw / 406, vh / 872);
+    }
+    cardW = baseCardW * u;
+    cardH = baseCardH * u;
     y0 = 500 * u;
     for (var i = 0; i < cards.length; i++) {
       cards[i].style.width = cardW + "px";
       cards[i].style.height = cardH + "px";
       cards[i].style.marginLeft = (-cardW / 2) + "px";
-      cards[i].style.borderRadius = (16 * u) + "px";
+      cards[i].style.borderRadius = (baseRadius * u) + "px";
     }
     logo.style.width = (97 * u) + "px";
     logo.style.height = (78 * u) + "px";
     logoWrap.style.top = ((36 - 39) * u) + "px";
-    nav.style.top = (825 * u) + "px";
+    var navTop = 825 * u;
+    /* Keep the nav on screen on short mobile viewports. */
+    if (isMobile) navTop = Math.min(navTop, Math.max(0, vh - 49 * u));
+    nav.style.top = navTop + "px";
     /* Nav text size stays at the desktop CSS size (13px, gap 28px)
        at every viewport. Do not scale it with u: that made the
        mobile tabs about 12px. The pill follows the fixed size. */
@@ -651,6 +668,16 @@
   var movedVideo = null;
   var pageBackdrop = null;
   var pageCloseBtn = null;
+  var pageGrabber = null;
+  var pageScrim = null;
+  function showPageChrome() {
+    if (pageScrim) pageScrim.classList.add("is-visible");
+    if (pageGrabber) pageGrabber.classList.add("is-visible");
+  }
+  function hidePageChrome() {
+    if (pageScrim) pageScrim.classList.remove("is-visible");
+    if (pageGrabber) pageGrabber.classList.remove("is-visible");
+  }
   function restoreVideo() {
     if (!movedVideo) return;
     var saved = movedVideo;
@@ -722,6 +749,23 @@
     document.body.appendChild(backdrop);
     document.body.appendChild(overlay);
     document.body.appendChild(closeBtn);
+    /* Mobile grabber (Figma 127:1690) and its top scrim (127:1689).
+       CSS shows them only at mobile widths. */
+    var scrim = document.createElement("div");
+    scrim.className = "page-grabber-scrim";
+    scrim.setAttribute("aria-hidden", "true");
+    var grabber = document.createElement("button");
+    grabber.type = "button";
+    grabber.className = "page-grabber";
+    grabber.setAttribute("aria-label", "Close " + meta.title);
+    var pill = document.createElement("span");
+    pill.className = "page-grabber-pill";
+    grabber.appendChild(pill);
+    attachGrabberDrag(grabber, overlay, backdrop);
+    document.body.appendChild(scrim);
+    document.body.appendChild(grabber);
+    pageGrabber = grabber;
+    pageScrim = scrim;
     /* Release the stack touch lock so the sheet can pan vertically. */
     document.body.classList.add("page-open");
     /* A backdrop tap closes at once, even during opening.
@@ -750,7 +794,7 @@
       hero.style.height = finalRect.heroHeight + "px";
       overlay.classList.add("is-reduced");
       overlay.classList.add("is-live");
-      closeBtn.classList.add("is-visible");
+      closeBtn.classList.add("is-visible"); showPageChrome();
       void overlay.offsetWidth;
       overlay.style.opacity = "1";
       backdrop.style.opacity = "1";
@@ -779,7 +823,7 @@
     return wait(Math.max(0, 360 - (performance.now() - startT))).then(function () {
       if (pageOverlay !== overlay || openToken !== animToken) return;
       overlay.classList.add("is-live");
-      closeBtn.classList.add("is-visible");
+      closeBtn.classList.add("is-visible"); showPageChrome();
       return wait(300);
     }).then(function () {
       if (pageOverlay !== overlay || openToken !== animToken) return;
@@ -807,11 +851,14 @@
       document.body.classList.remove("page-open");
       if (pageBackdrop) { pageBackdrop.remove(); pageBackdrop = null; }
       if (pageCloseBtn) { pageCloseBtn.remove(); pageCloseBtn = null; }
+      if (pageGrabber) { pageGrabber.remove(); pageGrabber = null; }
+      if (pageScrim) { pageScrim.remove(); pageScrim = null; }
       uiState = "idle";
       if (card && card.isConnected && window.matchMedia("(hover: hover) and (pointer: fine)").matches) card.focus({ preventScroll: true });
     }
     if (pageBackdrop) pageBackdrop.style.opacity = "0";
     if (pageCloseBtn) pageCloseBtn.classList.remove("is-visible");
+    hidePageChrome();
     if (reduced.matches) {
       overlay.classList.remove("is-live");
       overlay.style.opacity = "0";
@@ -851,7 +898,7 @@
       overlay.classList.add("is-live");
       overlay.style.opacity = "1";
       if (pageBackdrop) pageBackdrop.style.opacity = "1";
-      if (pageCloseBtn) pageCloseBtn.classList.add("is-visible");
+      if (pageCloseBtn) pageCloseBtn.classList.add("is-visible"); showPageChrome();
       uiState = "open";
       return;
     }
@@ -865,12 +912,85 @@
     overlay.style.boxShadow = "0 20px 60px rgba(0, 0, 0, .2)";
     if (hero) hero.style.height = finalRect.heroHeight + "px";
     if (pageBackdrop) pageBackdrop.style.opacity = "1";
-    if (pageCloseBtn) pageCloseBtn.classList.add("is-visible");
+    if (pageCloseBtn) pageCloseBtn.classList.add("is-visible"); showPageChrome();
     wait(350).then(function () {
       if (token !== animToken || pageOverlay !== overlay) return;
       overlay.classList.add("is-live");
       overlay.scrollTop = overlay._closeScrollTop || 0;
       uiState = "open";
+    });
+  }
+
+  /* Mobile grabber drag: the sheet follows the finger down.
+     Release past the threshold dismisses the sheet. A short drag
+     snaps back. A tap (no drag) activates the button and closes. */
+  function attachGrabberDrag(grabber, overlay, backdrop) {
+    var startY = 0, lastY = 0, lastT = 0, dy = 0, velocity = 0;
+    var active = false, moved = false, snapTimer = null;
+    function snapBack() {
+      if (reduced.matches) {
+        overlay.style.transform = "";
+        overlay.style.transition = "";
+        backdrop.style.opacity = "1";
+        return;
+      }
+      overlay.style.transition = "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)";
+      overlay.style.transform = "translate3d(0px, 0px, 0px)";
+      backdrop.style.opacity = "1";
+      clearTimeout(snapTimer);
+      snapTimer = setTimeout(function () {
+        overlay.style.transform = "";
+        overlay.style.transition = "";
+      }, 260);
+    }
+    grabber.addEventListener("pointerdown", function (e) {
+      if (uiState !== "open" && uiState !== "opening") return;
+      clearTimeout(snapTimer);
+      active = true; moved = false; dy = 0; velocity = 0;
+      startY = lastY = e.clientY;
+      lastT = performance.now();
+      grabber.classList.add("is-dragging");
+      overlay.style.transition = "none";
+      try { grabber.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    grabber.addEventListener("pointermove", function (e) {
+      if (!active) return;
+      var now = performance.now();
+      dy = Math.max(0, e.clientY - startY);
+      if (dy > 8) moved = true;
+      if (now > lastT) velocity = (e.clientY - lastY) / (now - lastT);
+      lastY = e.clientY;
+      lastT = now;
+      if (!reduced.matches) {
+        overlay.style.transform = "translate3d(0px, " + dy + "px, 0px)";
+        backdrop.style.opacity = String(1 - Math.min(dy / 400, 0.6));
+      }
+    });
+    function release(cancelled) {
+      if (!active) return;
+      active = false;
+      grabber.classList.remove("is-dragging");
+      var dismiss = !cancelled && (dy > 80 || (dy > 24 && velocity > 0.45));
+      if (dismiss) {
+        if (!reduced.matches) {
+          /* Fold the drag offset into top so the rendered position
+             does not jump when closePage starts the shrink. */
+          overlay.style.top = ((parseFloat(overlay.style.top) || 0) + dy) + "px";
+          overlay.style.transform = "";
+          overlay.style.transition = "";
+        }
+        closePage();
+      } else {
+        snapBack();
+      }
+      dy = 0;
+      velocity = 0;
+    }
+    grabber.addEventListener("pointerup", function () { release(false); });
+    grabber.addEventListener("pointercancel", function () { release(true); });
+    grabber.addEventListener("click", function () {
+      if (moved) { moved = false; return; }
+      closePage();
     });
   }
 
