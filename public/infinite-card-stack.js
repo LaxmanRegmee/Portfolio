@@ -831,9 +831,9 @@
     overlay.style.boxShadow = "0 20px 60px rgba(0, 0, 0, .2)";
     hero.style.height = finalRect.heroHeight + "px";
     backdrop.style.opacity = "1";
-    /* At 360ms after the card starts opening (just after the 350ms
+    /* At 460ms after the card starts opening (just after the 450ms
        expansion), fade in all text over 300ms and make the sheet live. */
-    return wait(Math.max(0, 360 - (performance.now() - startT))).then(function () {
+    return wait(Math.max(0, 460 - (performance.now() - startT))).then(function () {
       if (pageOverlay !== overlay || openToken !== animToken) return;
       overlay.classList.add("is-live");
       closeBtn.classList.add("is-visible"); showPageChrome();
@@ -934,7 +934,7 @@
     if (hero) hero.style.height = finalRect.heroHeight + "px";
     if (pageBackdrop) pageBackdrop.style.opacity = "1";
     if (pageCloseBtn) pageCloseBtn.classList.add("is-visible"); showPageChrome();
-    wait(350).then(function () {
+    wait(450).then(function () {
       if (token !== animToken || pageOverlay !== overlay) return;
       overlay.classList.add("is-live");
       overlay.scrollTop = overlay._closeScrollTop || 0;
