@@ -34,7 +34,8 @@
       if (tabButtons[i].dataset.tab === activeTab) btn = tabButtons[i];
     }
     if (!btn) return;
-    var padX = 18 * u;
+    /* Matches the fixed -18px pill inset in the CSS. */
+    var padX = 18;
     tabPill.style.width = (btn.offsetWidth + padX * 2) + "px";
     tabPill.style.transform = "translateX(" + (btn.offsetLeft - padX) + "px)";
   }
@@ -139,8 +140,9 @@
     logo.style.height = (78 * u) + "px";
     logoWrap.style.top = ((36 - 39) * u) + "px";
     nav.style.top = (825 * u) + "px";
-    nav.style.fontSize = (13 * u) + "px";
-    nav.style.gap = (28 * u) + "px";
+    /* Nav text size stays at the desktop CSS size (13px, gap 28px)
+       at every viewport. Do not scale it with u: that made the
+       mobile tabs about 12px. The pill follows the fixed size. */
     positionTabPill();
   }
   /* Coalesce resize bursts (URL bar, rotation) into one per frame. */
