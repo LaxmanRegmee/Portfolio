@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "./card-stack.css";
+@import "./stack.css";
 
 /* Figma frame "lxmn * portfolio" (111:3): 1920 x 1080, neutral gray background. */
 :root {

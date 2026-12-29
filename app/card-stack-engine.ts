@@ -1,5 +1,11 @@
 
-(function () {
+// @ts-nocheck
+/* Card stack engine. Moved from public/infinite-card-stack.js.
+   Runs once against the rendered stack markup. */
+export function startCardStack() {
+  if (typeof window === "undefined") return;
+  if (window.__lxmnStackStarted) return;
+  window.__lxmnStackStarted = true;
   "use strict";
 
   var stage = document.getElementById("stage");
@@ -1291,4 +1297,4 @@
   };
 
   requestAnimationFrame(frame);
-})();
+}
