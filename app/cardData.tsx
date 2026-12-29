@@ -1,7 +1,18 @@
 import type { CSSProperties, ReactNode } from "react";
 
+export type StudyBlock =
+  | { kind: "body"; text: string }
+  | { kind: "statement"; text: string }
+  | { kind: "figure"; src: string; alt: string; className?: string }
+  | {
+      kind: "row";
+      className?: string;
+      items: { src: string; alt: string; ratio: string }[];
+    };
+
 /* One entry per card. Add a project by adding one entry here.
-   Optional fields render as data-* attributes only when present. */
+   Optional fields render as data-* attributes only when present.
+   Page cards (reveal: "page") also drive the real /work/[slug] pages. */
 export type CardData = {
   tab: string;
   reveal?: string;
@@ -14,8 +25,26 @@ export type CardData = {
   overview?: string;
   outcome?: string;
   style?: CSSProperties;
+  image?: string;
+  heroImage?: string;
+  study?: {
+    heading?: string;
+    lead?: string;
+    blocks?: StudyBlock[];
+    meta?: [string, string, boolean?][];
+    credit?: string;
+  };
   art: ReactNode;
 };
+
+export function cardSlug(title: string): string {
+  return (
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "lxmn"
+  );
+}
 
 function MediaImage({ src, alt }: { src: string; alt: string }) {
   return <img className="media" src={src} alt={alt} />;
@@ -137,6 +166,7 @@ export const cards: CardData[] = [
     kind: "Visual identity",
     year: "2025",
     desc: "A visual identity poster where type becomes the image.",
+    image: "figma/ste.svg",
     art: <MediaImage src="figma/ste.svg" alt="Ste — visual identity poster" />,
   },
   {
@@ -156,6 +186,7 @@ export const cards: CardData[] = [
     kind: "Poster",
     year: "2024",
     desc: "A farewell poster set in a single gesture of type.",
+    image: "figma/farewell.svg",
     art: <MediaImage src="figma/farewell.svg" alt="Farewell poster" />,
   },
   {
@@ -175,6 +206,7 @@ export const cards: CardData[] = [
     kind: "Artwork",
     year: "2023",
     desc: "Artwork for Altruist, built as a single quiet scene.",
+    image: "figma/altruist-bg.png",
     art: <MediaImage src="figma/altruist-bg.png" alt="Altruist artwork" />,
   },
   {
@@ -185,6 +217,71 @@ export const cards: CardData[] = [
     year: "2026",
     desc: "A glass object study for Please AI — light, refraction, and restraint.",
     style: { background: "#000000" },
+    image: "figma/please-video.png",
+    heroImage: "figma/case/please-hero.png",
+    study: {
+      heading: "Please AI",
+      lead: "Please AI is a consumer planning app that uses AI to help people organize, decide and act.",
+      blocks: [
+        {
+          kind: "body",
+          text: "I led the Please brand from foundation through launch and into the core product. The job was to give an early AI product a clear, expressive identity and carry it all the way into the app, at startup speed.",
+        },
+        { kind: "figure", src: "figma/case/please-app-hand.png", alt: "The Please app on a phone in hand, next to the Please wordmark" },
+        { kind: "figure", src: "figma/case/please-icon-set.png", alt: "The Please icon set", className: "sheet-figure next" },
+        {
+          kind: "statement",
+          text: "The identity covers logo, type, color and iconography, and it had to feel confident and human everywhere from an app icon to a launch site.",
+        },
+        {
+          kind: "row",
+          className: "sheet-figure-row row-first",
+          items: [
+            { src: "figma/case/please-app-icon.png", alt: "The Please app icon", ratio: "466.453 / 566.703" },
+            { src: "figma/case/please-helper.png", alt: "The Please helper character in motion", ratio: "319.547 / 566.703" },
+          ],
+        },
+        { kind: "figure", src: "figma/case/please-logotype.png", alt: "The Please logotype", className: "sheet-figure next" },
+        {
+          kind: "row",
+          className: "sheet-figure-row row-tight",
+          items: [
+            { src: "figma/case/please-logotype-use.png", alt: "The Please logotype in use", ratio: "392 / 477.453" },
+            { src: "figma/case/please-brand-tiles.png", alt: "Brand tiles", ratio: "392 / 477.453" },
+          ],
+        },
+        { kind: "figure", src: "figma/case/please-website.png", alt: "The Please website in motion", className: "sheet-figure next" },
+        {
+          kind: "statement",
+          text: "In the app, brand and UX were one set of decisions. Hierarchy, interaction patterns and motion all work toward the same thing: helping people feel sure of a plan.",
+        },
+        {
+          kind: "row",
+          className: "sheet-figure-row row-first",
+          items: [
+            { src: "figma/case/please-ask.png", alt: "The Ask Please button", ratio: "253.391 / 481.078" },
+            { src: "figma/case/please-enhance.png", alt: "The enhance interaction in motion", ratio: "253.203 / 481.078" },
+            { src: "figma/case/please-subscription.png", alt: "The subscription screen", ratio: "253.391 / 481.078" },
+          ],
+        },
+        {
+          kind: "row",
+          className: "sheet-figure-row row-tight",
+          items: [
+            { src: "figma/case/please-onboarding.png", alt: "The onboarding flow in motion", ratio: "386.922 / 483.641" },
+            { src: "figma/case/please-first-home.png", alt: "The first-time home screen", ratio: "397.078 / 483.641" },
+          ],
+        },
+      ],
+      meta: [
+        ["Client", "Please Platforms"],
+        ["Service", "Product Design, Branding"],
+        ["Vertical", "Consumer AI"],
+        ["Year", "2026"],
+        ["Website", "Rebuilt in code", true],
+      ],
+      credit: "Brandee Busch, Brand Design",
+    },
     art: <MediaImage src="figma/please-video.png" alt="Please AI glass object" />,
   },
   {
