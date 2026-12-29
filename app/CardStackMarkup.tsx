@@ -18,13 +18,13 @@ export function CardStackMarkup() {
             <defs>
               <pattern id="opulPattern" width="44" height="44" patternUnits="userSpaceOnUse">
                 <rect width="44" height="44" fill="#1447c8"/>
-                <circle cx="22" cy="22" r="13" fill="none" stroke="#ffffff" stroke-width="3"/>
+                <circle cx="22" cy="22" r="13" fill="none" stroke="#ffffff" strokeWidth="3"/>
                 <circle cx="22" cy="22" r="5" fill="#ffffff"/>
                 <path d="M0 0 L12 0 L0 12 Z M44 0 L32 0 L44 12 Z M0 44 L12 44 L0 32 Z M44 44 L32 44 L44 32 Z" fill="#7fb0ff"/>
               </pattern>
             </defs>
             <rect width="372" height="252" fill="url(#opulPattern)"/>
-            <text x="22" y="222" fontFamily="Inter, sans-serif" fontSize="36" font-weight="700" letterSpacing="-1" fill="#ffffff">Opul</text>
+            <text x="22" y="222" fontFamily="Inter, sans-serif" fontSize="36" fontWeight="700" letterSpacing="-1" fill="#ffffff">Opul</text>
           </svg>
         </article>
         <article className="card off" data-tab="projects" data-reveal="flip" data-title="MMA" data-year="2025" data-back="#d92323" data-ink="#ffffff" data-desc="Fight-night poster series built on a single bold mark.">
@@ -36,11 +36,11 @@ export function CardStackMarkup() {
         <article className="card off" data-tab="projects" data-reveal="flip" data-title="Goat &amp; Ram" data-year="2024" data-back="#efe3c8" data-ink="#1d1a14" data-desc="Merch graphic pairing two zodiac marks in one stamp.">
           <div className="art art-goatram">
             <svg viewBox="0 0 372 252" style={{position: "absolute", inset: "0", width: "100%", height: "100%"}} aria-hidden="true">
-              <path d="M120 132 C96 92 132 52 186 52 C240 52 276 92 252 132" fill="none" stroke="#1d1a14" stroke-width="7" stroke-linecap="round"/>
-              <circle cx="186" cy="128" r="46" fill="none" stroke="#1d1a14" stroke-width="7"/>
+              <path d="M120 132 C96 92 132 52 186 52 C240 52 276 92 252 132" fill="none" stroke="#1d1a14" strokeWidth="7" strokeLinecap="round"/>
+              <circle cx="186" cy="128" r="46" fill="none" stroke="#1d1a14" strokeWidth="7"/>
               <circle cx="166" cy="140" r="6" fill="#1d1a14"/><circle cx="206" cy="140" r="6" fill="#1d1a14"/>
-              <path d="M168 160 C178 170 194 170 204 160" fill="none" stroke="#1d1a14" stroke-width="6" stroke-linecap="round"/>
-              <path d="M140 92 C128 76 132 58 148 50 M232 92 C244 76 240 58 224 50" fill="none" stroke="#b9772f" stroke-width="8" stroke-linecap="round"/>
+              <path d="M168 160 C178 170 194 170 204 160" fill="none" stroke="#1d1a14" strokeWidth="6" strokeLinecap="round"/>
+              <path d="M140 92 C128 76 132 58 148 50 M232 92 C244 76 240 58 224 50" fill="none" stroke="#b9772f" strokeWidth="8" strokeLinecap="round"/>
             </svg>
             <div className="art-label dark" style={{fontSize: "26px"}}>Goat &amp; Ram</div>
           </div>
