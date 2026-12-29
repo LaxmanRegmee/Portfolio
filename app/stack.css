@@ -175,7 +175,6 @@
     opacity: 0; transition: opacity 0.3s ease-out;
   }
   .page-overlay.is-live .page-sheet-inner { opacity: 1; }
-  .page-sheet-inner a { color: #141414; text-decoration: underline; text-underline-position: from-font; }
   .page-overlay.is-closing .page-sheet-inner { opacity: 0; transition-duration: 0.16s; }
   .page-sheet-inner .sheet-header, .page-sheet-inner .sheet-body-text, .page-sheet-inner .sheet-statement, .page-sheet-inner .sheet-footer { width: min(460px, calc(100% - 48px)); }
   .page-sheet-inner h1 { font-size: 26px; line-height: 31.2px; letter-spacing: -0.52px; font-weight: 500; margin: 0; outline: none; color: #141414; }

@@ -670,16 +670,6 @@ export function startCardStack() {
       inner.appendChild(el("p", "sheet-statement", card.dataset.outcome || "Shipped as part of the lxmn stack — one object among many, brought to the front when selected."));
       inner.appendChild(figFooter([["Type", meta.kind || "Project"], ["Year", meta.year]], "Press ✕ or Esc to return to the stack."));
     }
-    /* Link to the real Next.js case study page for this card. */
-    if (card.dataset.opens) {
-      var studyLink = document.createElement("p");
-      studyLink.className = "sheet-body-text";
-      var studyAnchor = document.createElement("a");
-      studyAnchor.href = "/work/" + card.dataset.opens;
-      studyAnchor.textContent = "Open full case study page";
-      studyLink.appendChild(studyAnchor);
-      inner.appendChild(studyLink);
-    }
     return { inner: inner, heading: h1 };
   }
 
