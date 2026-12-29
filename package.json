@@ -12,6 +12,7 @@
   "dependencies": {
     "@ai-sdk/openai": "^4.0.83",
     "@ai-sdk/react": "^4.0.130",
+    "@vercel/analytics": "^2.0.1",
     "ai": "^7.0.127",
     "clsx": "^2.1.1",
     "lottie-react": "^3.1.2",

@@ -2,6 +2,7 @@
 // @ts-nocheck
 /* Card stack engine. Moved from public/infinite-card-stack.js.
    Runs once against the rendered stack markup. */
+import { track } from "@vercel/analytics";
 export function startCardStack() {
   if (typeof window === "undefined") return;
   if (window.__lxmnStackStarted) return;
@@ -747,6 +748,7 @@ export function startCardStack() {
     var openToken = ++animToken;
     var startT = performance.now();
     var meta = cardMeta(card);
+    track("case-study-open", { slug: card.dataset.opens || "", title: meta.title });
     var rect = card.getBoundingClientRect();
     var finalRect = heroFinalRect();
     var overlay = document.createElement("div");
