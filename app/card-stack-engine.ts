@@ -703,6 +703,29 @@ export function startCardStack() {
     if (pageScrim) pageScrim.classList.remove("is-visible");
     if (pageGrabber) pageGrabber.classList.remove("is-visible");
   }
+
+  /* While the sheet is open, the background stack is inert and hidden
+     from assistive tools. Blur first if focus is inside it. */
+  var bgSilenced = [];
+  function silenceBackground() {
+    ["stage", "nav", "logoWrap"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el || el.hasAttribute("inert")) return;
+      if (document.activeElement && el.contains(document.activeElement)) {
+        document.activeElement.blur();
+      }
+      el.setAttribute("inert", "");
+      el.setAttribute("aria-hidden", "true");
+      bgSilenced.push(el);
+    });
+  }
+  function restoreBackground() {
+    bgSilenced.forEach(function (el) {
+      el.removeAttribute("inert");
+      el.removeAttribute("aria-hidden");
+    });
+    bgSilenced = [];
+  }
   function restoreVideo() {
     if (!movedVideo) return;
     var saved = movedVideo;
@@ -804,6 +827,7 @@ export function startCardStack() {
     pageBackdrop = backdrop;
     pageCloseBtn = closeBtn;
     pageOverlay = overlay;
+    silenceBackground();
     /* Hide the original card. The render loop keeps it hidden while
        openCard is set. */
     card.style.visibility = "hidden";
@@ -878,6 +902,7 @@ export function startCardStack() {
       if (pageGrabber) { pageGrabber.remove(); pageGrabber = null; }
       if (pageScrim) { pageScrim.remove(); pageScrim = null; }
       uiState = "idle";
+      restoreBackground();
       if (card && card.isConnected && window.matchMedia("(hover: hover) and (pointer: fine)").matches) card.focus({ preventScroll: true });
     }
     if (pageBackdrop) pageBackdrop.style.opacity = "0";
@@ -1104,6 +1129,30 @@ export function startCardStack() {
     if (e.key !== "Escape") return;
     if (uiState === "open" || uiState === "opening") closePage();
     else if (isBusy() || flippedCard) cancelCardAnim();
+  });
+
+  /* Focus trap while the sheet is open. Background is inert, and Tab
+     cycles only through the sheet chrome controls. */
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Tab" || !pageOverlay) return;
+    var focusables = Array.prototype.slice
+      .call(pageOverlay.querySelectorAll("a[href], button:not([disabled])"))
+      .filter(function (el) { return el.getClientRects().length > 0; });
+    if (pageCloseBtn && pageCloseBtn.classList.contains("is-visible")) focusables.push(pageCloseBtn);
+    if (pageGrabber && pageGrabber.classList.contains("is-visible")) focusables.push(pageGrabber);
+    if (!focusables.length) { e.preventDefault(); return; }
+    var first = focusables[0];
+    var last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    } else if (focusables.indexOf(document.activeElement) < 0) {
+      e.preventDefault();
+      first.focus();
+    }
   });
 
   function frame(now) {
